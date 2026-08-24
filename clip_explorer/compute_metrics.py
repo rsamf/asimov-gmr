@@ -11,7 +11,7 @@ Per clip:
   foot_err_cm, wrist_err_cm : same, restricted to the foot / wrist bodies.
 
 Parallel, CPU, resumable (skips clips already cached). Run:
-  .venv/bin/python clip_explorer/compute_metrics.py <dataset_dir> [--workers N]
+  uv run clip_explorer/compute_metrics.py <dataset_dir> [--workers N]
 """
 import argparse
 import glob

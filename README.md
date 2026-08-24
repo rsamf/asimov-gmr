@@ -1,28 +1,27 @@
 # Asimov GMR
 
 Turn [AMASS](https://amass.is.tue.mpg.de/) human motion capture into
-physically-plausible reference motion for the **asimov** humanoid — retargeted,
-quality-scored, difficulty-labelled, curated, and split for RL training.
+~8.5 hours of physically plausible reference motion for the [Asimov](https://github.com/menloresearch/asimov-1) humanoid. This reproduces the dataset used to train [this general motion tracking policy](https://github.com/rsamf/asimov-motion-tracking). The work to provide such a dataset includes my [filtering](#curation) out of physically implausable motions from AMASS, [GMR fidelity improvements](#retargeting-fidelity) that can be applied not only to the Asimov, and a reproducible [test split](#standardized-split) to evaluate motion tracking policies.
 
-One command takes your AMASS copy and the asimov robot description and
-reproduces our published release exactly:
+<p align="center">
+  <img src="docs/Walking_3_poses.gif" width="32%" alt="Walking clip retargeted onto the Asimov humanoid" />
+  <img src="docs/0026_scamper_poses.gif" width="32%" alt="Scamper clip retargeted onto the Asimov humanoid" />
+  <img src="docs/05_05_poses.gif" width="32%" alt="CMU 05_05 clip retargeted onto the Asimov humanoid" />
+</p>
 
-```bash
-asimov-gmr run --amass /path/to/AMASS --robot /path/to/asimov-1 --out ./out --verify
-```
+Preview all of the clips with the clip explorer! https://huggingface.co/spaces/rsamf/asimov-gmr-clip-explorer
 
-The IK engine is [GMR](https://github.com/YanjieZe/GMR); everything around it —
-anatomy fixes, grounding, QA, difficulty, curation, the split, and the review UI
-— is what this project adds. See [What this project adds](#what-this-project-adds).
 
-> **Data licensing, up front.** This repository contains **code only**. AMASS and
-> the SMPL-X body models are non-commercial research licenses and **cannot be
-> redistributed** — including motion derived from them. You download them
-> yourself; the retargeted output stays yours. See [THIRD_PARTY.md](THIRD_PARTY.md).
+> [!NOTE]
+> This repository contains the code to retarget AMASS onto the Asimov embodiment. 
+> I would publish the resulting dataset for convenience, but AMASS and
+> the SMPL-X body models are non-commercial research licenses and cannot be
+> redistributed, including motion derived from them. You will need to download the original AMASS files,
+> yourself. See [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ---
 
-## What you need
+## Requirements
 
 | | | |
 |---|---|---|
@@ -33,26 +32,32 @@ anatomy fixes, grounding, QA, difficulty, curation, the split, and the review UI
 ## Install
 
 ```bash
-git clone https://github.com/rsamf/asimov-gmr && cd asimov-gmr
-git clone https://github.com/menloresearch/asimov-1 ../asimov-1   # or set ASIMOV_ROBOT_DIR
-python -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/python scripts/fetch_smplx_models.py    # prints what to download, verifies placement
+git clone https://github.com/rsamf/asimov-gmr
+git clone https://github.com/menloresearch/asimov-1 # or set ASIMOV_ROBOT_DIR
+cd asimov-gmr
+uv venv && uv pip install -e .
+uv run scripts/fetch_smplx_models.py # prints what to download, verifies placement
 ```
 
-## Run
+## Quickstart
 
 ```bash
-asimov-gmr run --amass $AMASS --out ./out            # the full pipeline
-asimov-gmr run --amass $AMASS --out ./out --verify   # ...and check it matches the release
-asimov-gmr run --amass $AMASS --out ./out --videos   # ...and render review MP4s
-asimov-gmr run --amass $AMASS --out ./out --stage retarget --dry-run
+uv run asimov-gmr run --amass <path_to_amass_clips> --out ./out --verify # runs the full retargeting pipeline
 ```
 
-Stages, all resumable, each also runnable standalone:
+## Run in Stages
 
+The Asimov general retargeting processes the animation clips in stages, which are all resumable and each executable via a `--stage`. 
+
+Example:
+
+```bash
+uv run asimov-gmr run --amass <path_to_amass_clips> --out ./out --stage retarget
 ```
-retarget → metrics → difficulty → compile → fallen → merge → recompile → [videos]
-```
+
+The full stages in order:
+
+retarget → metrics → difficulty → compile → fallen → merge → recompile → (optional) videos
 
 | stage | produces |
 |---|---|
@@ -69,13 +74,12 @@ Then browse it:
 
 ```bash
 cd clip_explorer/frontend && npm install && npm run build && cd ../..
-ROBOTICS_ROOT=./out .venv/bin/python clip_explorer/app.py   # localhost:5001
+ROBOTICS_ROOT=./out uv run clip_explorer/app.py   # localhost:5001
 ```
 
 ## Reproducibility
 
-The curation decisions are **in the repo**, not on someone's disk — that is what
-makes "the same results" checkable:
+The curation decisions are in [curation](curation):
 
 | file | what it pins |
 |---|---|
@@ -87,7 +91,7 @@ makes "the same results" checkable:
 Frozen thresholds (difficulty cutoffs, glitch detector, fall check, framerate
 corrections) live in code with the measurement that set them. Re-run
 `--verify` and any drift means a different AMASS snapshot, a modified IK config,
-or an edited curation list — not luck.
+or an edited curation list.
 
 ### The reference release
 
@@ -156,10 +160,9 @@ training environment's fall condition.
 
 Every clip is `easy`/`medium`/`hard` — the **worst of five factors**: peak joint
 velocity, root linear speed, root angular speed, joint saturation, and maximum
-pelvis tilt. Cutoffs are frozen at corpus p75/p95 so labels stay comparable
-across releases, and the responsible factor is recorded per clip.
+pelvis tilt. The cutoffs for each difficulty are frozen, and are established at p75 (for easy-medium) and p95 (for medium-hard). so labels stay comparable across releases.
 
-*Externally validated:* in a real training run, policy failure rate rose
+These cutoffs were also externally validated, and in a real training run, policy failure rate rose
 **7% → 20% → 52%** across easy → medium → hard.
 
 ### Curation

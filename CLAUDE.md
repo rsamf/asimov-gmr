@@ -26,11 +26,13 @@ engineering write-up with measurements and rejected approaches:
 ## Environment
 
 ```bash
-.venv/bin/python -m pytest tests/     # 82 pass / 5 skip without data
+uv run --extra dev pytest tests/     # 86 pass / 5 skip without data
 ```
 
 Tests skip cleanly when AMASS, SMPL-X or the robot description is absent (see
-`tests/conftest.py`). torch is CPU-only here; all FK/IK runs on CPU.
+`tests/conftest.py`). torch is a CUDA build here and FK picks `cuda:0` when
+available (`DEVICE` in `scripts/smplx_to_asimov.py`); the mink/MuJoCo IK solve
+is CPU regardless.
 
 ## The one command
 

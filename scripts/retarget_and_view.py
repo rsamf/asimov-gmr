@@ -3,9 +3,9 @@ result back in an INTERACTIVE MuJoCo viewer (kinematic — no physics, just pose
 
 Workflow:
   1. edit  NEW/configs/smplx_to_asimov_tune.json
-  2. run   python scripts/retarget_and_view.py                     # all 48 KIT/12 clips
-     or    python scripts/retarget_and_view.py --clip LeftTurn03   # iterate on one
-     or    python scripts/retarget_and_view.py --clip LeftTurn03 --overlay   # + SMPL-H skeleton
+  2. run   uv run scripts/retarget_and_view.py                     # all 48 KIT/12 clips
+     or    uv run scripts/retarget_and_view.py --clip LeftTurn03   # iterate on one
+     or    uv run scripts/retarget_and_view.py --clip LeftTurn03 --overlay   # + SMPL-H skeleton
   3. orbit/zoom in the window; close it (or Ctrl-C), tweak the config, re-run.
 
 --overlay draws the (scaled) SMPL-H joint skeleton in orange on top of the robot, so you

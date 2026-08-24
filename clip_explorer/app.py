@@ -9,7 +9,7 @@ output of `asimov-gmr run` to browse your own results.
 The UI is a built React app (clip_explorer/frontend/); build it once with
   cd clip_explorer/frontend && npm install && npm run build
 
-Run:  .venv/bin/python clip_explorer/app.py
+Run:  uv run clip_explorer/app.py
 Open: http://localhost:5001
 Read-only — this app writes nothing.
 """
@@ -38,7 +38,7 @@ import hf_data  # noqa: E402
 #   <root>/asimov/motions_train/tune_<name>/
 #   <root>/asimov/review_videos/tune_<name>/
 # Defaults to the pipeline's own output dir, so `asimov-gmr run --out out` then
-# `python clip_explorer/app.py` just works. Point ROBOTICS_ROOT elsewhere to
+# `uv run clip_explorer/app.py` just works. Point ROBOTICS_ROOT elsewhere to
 # browse a shared corpus.
 ROBO = (hf_data.bootstrap() if hf_data.enabled()
         else os.environ.get("ROBOTICS_ROOT") or os.path.join(REPO, "out"))

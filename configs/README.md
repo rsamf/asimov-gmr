@@ -85,9 +85,9 @@ refinement.
 
 ```bash
 # edit smplx_to_asimov_tune.json, then:
-python scripts/retarget_and_view.py --clip LeftTurn03            # one clip, looped
-python scripts/retarget_and_view.py --clip LeftTurn03 --overlay  # + SMPL-H skeleton overlay
-python scripts/retarget_and_view.py --overlay --speed 0.3        # all KIT/12, slow-mo
+uv run scripts/retarget_and_view.py --clip LeftTurn03            # one clip, looped
+uv run scripts/retarget_and_view.py --clip LeftTurn03 --overlay  # + SMPL-H skeleton overlay
+uv run scripts/retarget_and_view.py --overlay --speed 0.3        # all KIT/12, slow-mo
 ```
 
 The overlay draws the (scaled) SMPL-H joint skeleton on top of the robot so you can see
