@@ -45,7 +45,7 @@ subprocess — it is orchestration only, so every stage stays independently
 runnable and debuggable:
 
 ```
-retarget → metrics → difficulty → compile → fallen → merge → recompile → [videos]
+retarget → metrics → difficulty → compile → fallen → merge → recompile → locomotion → [videos]
 ```
 
 | script | role |
@@ -59,6 +59,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 | `scripts/feasibility_scan.py` | joint-limit saturation diagnostics |
 | `clip_explorer/compute_metrics.py` | float% + pelvis-relative residuals |
 | `clip_explorer/compute_difficulty.py` | easy/medium/hard (`--calibrate` to re-freeze) |
+| `locomotion/classify_locomotion.py` | name-based gait class + motion-matching subset (`--freeze`, `--amass` candidate scan, `--qa`); rules in `locomotion/rules.py` |
 | `clip_explorer/render_videos.py` | per-clip review MP4s |
 | `clip_explorer/app.py` | the review UI (localhost:5001) |
 
@@ -105,5 +106,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 ## Reproducibility artifacts
 
 `curation/` holds what makes a rerun match: `clips.txt` (exact source clips),
-`rejects.json`, `test_split.json`, `expected.json` (the `--verify` target).
+`rejects.json`, `test_split.json`, `expected.json` (the `--verify` target),
+`locomotion_subset.json` (frozen motion-matching pick) and
+`locomotion_candidates.txt` (never-retargeted locomotion to recover).
 These are clip *names* and thresholds — never motion data.

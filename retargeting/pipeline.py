@@ -12,6 +12,7 @@ not a reimplementation):
   fallen     flag references that already trip the training env's fall check
   merge      union the human rejects with the fallen list
   recompile  final compile against the merged list; stamps difficulty + split
+  locomotion name-based gait class per clip + motion-matching subset flag
   videos     (optional) per-clip review MP4s for the clip explorer
 
 Re-running is safe: `--resume` skips clips that already have a pkl, and the
@@ -29,7 +30,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CURATION = os.path.join(REPO, "curation")
 
 STAGES = ["retarget", "metrics", "difficulty", "compile", "fallen", "merge",
-          "recompile", "videos"]
+          "recompile", "locomotion", "videos"]
 
 
 def _script(*parts):
@@ -126,6 +127,12 @@ class Runner:
         if not self.a.dry_run and os.path.isdir(self.train):
             shutil.rmtree(self.train)
         self._compile("recompile", self.merged_rejects)
+
+    def stage_locomotion(self):
+        # names only, seconds; never freezes curation/locomotion_subset.json
+        self.run("locomotion", [sys.executable,
+                                _script("locomotion", "classify_locomotion.py"),
+                                self.retargeted, "--train", self.train])
 
     def stage_videos(self):
         self.run("videos", [sys.executable, _script("clip_explorer", "render_videos.py"),

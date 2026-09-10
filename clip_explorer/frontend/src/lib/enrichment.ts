@@ -9,11 +9,12 @@ import { tokenOf } from "./filters"
  * in app.py just appears. Entries here only add semantics.
  */
 
-export type DetailGroup = "ik" | "dynamics" | "training" | "provenance" | "other"
+export type DetailGroup = "ik" | "dynamics" | "locomotion" | "training" | "provenance" | "other"
 
 export const GROUP_LABELS: Record<DetailGroup, string> = {
   ik: "IK quality",
   dynamics: "Dynamics",
+  locomotion: "Locomotion",
   training: "Training feedback",
   provenance: "Provenance",
   other: "Other",
@@ -53,6 +54,8 @@ export const ENRICHMENT: Record<string, Enrichment> = {
   root_av: { unit: "°/s", group: "dynamics", histogram: true, width: 70 },
   tilt: { unit: "°", group: "dynamics", histogram: true, width: 58 },
   difficulty: { group: "dynamics", semantic: "difficulty", width: 86 },
+  loco: { group: "locomotion", align: "left", width: 90 },
+  loco_set: { group: "locomotion", width: 70 },
   split: { group: "training", semantic: "split", width: 62 },
   status: { group: "provenance", semantic: "status", align: "left", width: 74 },
   removed: { group: "provenance", semantic: "removed", align: "left", width: 88 },
@@ -63,6 +66,8 @@ export const ENRICHMENT: Record<string, Enrichment> = {
   mpkpe_r: { unit: "mm", group: "training", histogram: true, width: 76 },
   // detail-pane-only keys (not in the server column list)
   driver: { group: "dynamics" },
+  loco_tags: { group: "locomotion" },
+  loco_why: { group: "locomotion" },
   frames: { group: "provenance" },
   duration_s: { unit: "s", group: "provenance" },
   src: { group: "provenance" },

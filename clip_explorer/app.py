@@ -149,6 +149,16 @@ V2_COLS = [
      "frozen from the reference corpus (p75/p95): peak v >= 29.8/46.6 deg per frame, root v >= 1.32/2.54 m/s, "
      "root av >= 211.3/466 deg/s, sat >= 14.2/15.9 %, tilt >= 28.7/48.7 deg. "
      "The factor(s) responsible are in the detail pane (driver)."),
+    ("loco", "loco", "text",
+     "Locomotion class from the clip NAME (locomotion/rules.py): walk_fwd, "
+     "walk_back, strafe, turn (in place), walk_turn (walking turns, circles), "
+     "idle, run, other (descriptive name, not locomotion), unknown (CMU/BMLmovi-"
+     "style code names). Tags and the selection reason are in the detail pane."),
+    ("loco_set", "loco set", "text",
+     "yes = in the motion-matching locomotion subset: a walking-speed class, "
+     "no blocking tag (props, perturbation, terrain, stylized, airborne, combat, "
+     "in-place capture...), in the compiled training set, float <= 5%. "
+     "Frozen list: curation/locomotion_subset.json."),
     ("split", "split", "text",
      "Standardized held-out split: test = one of the 60 easy + 60 medium + 60 "
      "hard canonical evaluation clips (frozen, dataset-spread; the easy+medium "
@@ -184,6 +194,7 @@ def release(name, root=None):
         "train_summary": f"{root}/asimov/motions_train/tune_{name}/compile_summary.json",
         "human_rejects": f"{root}/asimov/retargeted/tune/rejects.json",
         "fallen_drop": f"{ret}/fallen_drop.json",
+        "locomotion": f"{ret}/clip_locomotion.json",
         "columns": V2_COLS + TRAIN_COLS,
         "train_csv": _train_csv(f"TRAIN_METRICS_CSV_{name.upper()}",
                                 f"clip_metrics_tune_{name}_medium.csv"),
@@ -332,7 +343,7 @@ def _cache_key(d):
     """
     parts = []
     for k in ("manifest", "metrics", "difficulty", "train_summary",
-              "human_rejects", "fallen_drop", "train_csv", "success_csv"):
+              "human_rejects", "fallen_drop", "locomotion", "train_csv", "success_csv"):
         p = d.get(k)
         if p:
             try:
@@ -367,6 +378,8 @@ def _build_manifest_ds(key, d):
               if os.path.exists(TEST_SPLIT_PATH) else set())
     tm = load_train_metrics(d.get("train_csv") or TRAIN_METRICS_CSV)
     sc = load_success(d.get("success_csv"))
+    loco_path = d.get("locomotion", "")
+    loco = json.load(open(loco_path)) if loco_path and os.path.exists(loco_path) else {}
     vdir = d["video_dir"]
     rm = _removed_sets(d)
     out = []
@@ -387,6 +400,12 @@ def _build_manifest_ds(key, d):
             "difficulty": df.get("difficulty"), "driver": df.get("driver"),
             "src": c.get("src"), "video": rel, "has_video": _has_video(vdir, rel),
         }
+        lc = loco.get(name)
+        if lc is not None:
+            row["loco"] = lc.get("loco")
+            row["loco_set"] = "yes" if lc.get("selected") else ""
+            row["loco_tags"] = ",".join(lc.get("tags") or []) or None
+            row["loco_why"] = lc.get("why") or None
         if rm is not None:
             if name in rm["kept"]:
                 row["removed"] = ""

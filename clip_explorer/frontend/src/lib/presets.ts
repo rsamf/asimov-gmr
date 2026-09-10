@@ -35,6 +35,13 @@ export const PRESETS: Preset[] = [
     sorting: [{ id: "difficulty", desc: true }],
   },
   {
+    id: "locomotion-subset",
+    label: "Locomotion subset",
+    description: "Walking-speed gaits selected for the motion-matching controller, grouped by class",
+    filters: [{ id: "loco_set", value: { kind: "facet", values: ["yes"] } }],
+    sorting: [{ id: "loco", desc: false }],
+  },
+  {
     id: "worst-saturation",
     label: "Worst saturation",
     description: "Highest joint-limit saturation first, nothing filtered",
