@@ -71,10 +71,12 @@ every output.
 
 ## Selection
 
-A clip is selected when its class is selectable, it carries no tag, it is in
-the release's compiled training set (`compile_summary.json`, so glitch /
-fallen / rejected / short / error clips are out), and its airborne fraction
-from `clip_metrics.json` is ≤ 5 %. The reason for a non-selection is stored
+A clip is selected when its class is selectable, it carries no tag, it is
+not in `curation/rejects.json` (checked directly with whitespace-normalized
+names, so a rejection made after the release was compiled still wins), it is
+in the release's compiled training set (`compile_summary.json`, so glitch /
+fallen / short / error clips are out), and its airborne fraction from
+`clip_metrics.json` is ≤ 5 %. The reason for a non-selection is stored
 per clip (`why`) and shown in the explorer's detail pane.
 
 ## Outputs

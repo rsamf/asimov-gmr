@@ -132,7 +132,8 @@ class Runner:
         # names only, seconds; never freezes curation/locomotion_subset.json
         self.run("locomotion", [sys.executable,
                                 _script("locomotion", "classify_locomotion.py"),
-                                self.retargeted, "--train", self.train])
+                                self.retargeted, "--train", self.train,
+                                "--rejects", self.merged_rejects])
 
     def stage_videos(self):
         self.run("videos", [sys.executable, _script("clip_explorer", "render_videos.py"),

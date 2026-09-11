@@ -13,6 +13,7 @@
   ],
   "requires": [
    "no blocking tag",
+   "not in curation/rejects.json",
    "in compiled training set",
    "float_pct <= 5"
   ]

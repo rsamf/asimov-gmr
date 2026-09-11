@@ -6,8 +6,10 @@ Three modes:
   classify_locomotion.py <retargeted_dir> [--train <train_dir>] [--freeze]
       Tag every clip in a release and write <retargeted_dir>/clip_locomotion.json
       (joined by the clip explorer). A clip is SELECTED when its class is a
-      walking-speed gait, it carries no blocking tag, it made it into the
-      compiled training set, and its airborne fraction is at most FLOAT_MAX_PCT.
+      walking-speed gait, it carries no blocking tag, it is not in the human
+      reject list (checked directly, so a rejection made after the release was
+      compiled still wins), it made it into the compiled training set, and its
+      airborne fraction is at most FLOAT_MAX_PCT.
       --freeze also writes curation/locomotion_subset.json — the frozen,
       release-independent list of selected clip names by class.
 
@@ -30,6 +32,7 @@ import glob
 import json
 import os
 import pickle
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import date
@@ -90,6 +93,24 @@ def _kept_set(train):
     return {e["clip"] for e in json.load(open(p))["index"]}
 
 
+def _norm(s):
+    """Whitespace-collapsed name: ACCAD titles carry double/triple spaces that
+    do not survive every tool, so reject-list matching must not depend on them."""
+    return re.sub(r"\s+", " ", s)
+
+
+def load_rejects(path):
+    """Whitespace-normalized clip names from a rejects.json ('DS/sub/clip_poses.mp4')."""
+    if not path or not os.path.exists(path):
+        return set()
+    out = set()
+    for r in json.load(open(path)):
+        r = r[:-4] if r.endswith(".mp4") else r
+        r = r[:-6] if r.endswith("_poses") else r
+        out.add(_norm(r.replace("/", "__")))
+    return out
+
+
 def _float_pct(retargeted):
     p = os.path.join(retargeted, "clip_metrics.json")
     if not os.path.exists(p):
@@ -97,11 +118,12 @@ def _float_pct(retargeted):
     return {k: v.get("float_pct") for k, v in json.load(open(p)).items()}
 
 
-def classify_release(retargeted, train=None):
+def classify_release(retargeted, train=None, rejects=None):
     """{clip_name: {loco, tags, selected, why, rules_version}} for a release."""
     names = _manifest_names(retargeted)
     kept = _kept_set(train)
     floats = _float_pct(retargeted)
+    rej = load_rejects(rejects)
     out = {}
     for name, row in names.items():
         cls, tags = classify_clip_name(name)
@@ -110,6 +132,8 @@ def classify_release(retargeted, train=None):
             why = cls if cls in ("run", "unknown") else "not locomotion"
         elif tags:
             why = "tag: " + ",".join(tags)
+        elif _norm(name) in rej:
+            why = "rejected"
         elif kept is not None and name not in kept:
             why = "not in training set"
         elif kept is None and (row.get("status") != "ok" or row.get("glitch")):
@@ -162,8 +186,8 @@ def freeze(data, release_label, path=os.path.join(CURATION, "locomotion_subset.j
         "rules_version": RULES_VERSION,
         "selection": {
             "classes": sorted(SELECTABLE),
-            "requires": ["no blocking tag", "in compiled training set",
-                         f"float_pct <= {FLOAT_MAX_PCT:g}"],
+            "requires": ["no blocking tag", "not in curation/rejects.json",
+                         "in compiled training set", f"float_pct <= {FLOAT_MAX_PCT:g}"],
         },
         "counts": {c: {"clips": n, "seconds": round(s, 1)} for c, (n, s) in sorted(sel.items())},
         "clips": {c: by_class[c] for c in sorted(by_class)},
@@ -321,6 +345,8 @@ def main():
     ap.add_argument("retargeted", nargs="?", help="retargeted release dir (manifest.json + pkls)")
     ap.add_argument("--train", help="compiled training set dir (compile_summary.json); "
                                     "auto-detected from the release layout when omitted")
+    ap.add_argument("--rejects", default=os.path.join(CURATION, "rejects.json"),
+                    help="human reject list; rejected clips are never selected")
     ap.add_argument("--freeze", action="store_true",
                     help="also write curation/locomotion_subset.json")
     ap.add_argument("--qa", action="store_true",
@@ -342,7 +368,7 @@ def main():
 
     train = _train_dir_for(a.retargeted, a.train)
     print(f"release: {a.retargeted}\ntraining set: {train or '(none found; using manifest status)'}")
-    data = classify_release(a.retargeted, train)
+    data = classify_release(a.retargeted, train, a.rejects)
     if a.qa:
         qa(a.retargeted, data)
         return
