@@ -13,6 +13,7 @@ import multiprocessing as mp
 
 from retargeting import ROBOT_XML_DICT
 from retargeting.utils.clip_names import clip_name_to_rel, read_clip_rows
+from retargeting.utils.model import check_dof_width
 
 # resolved lazily: importing this module must not require the robot description
 # (the test suite imports it for select_pkls, and a clone may not have asimov-1)
@@ -51,6 +52,7 @@ def render_one(pkl):
         rp, rr, dp, fps = d["root_pos"], d["root_rot"], d["dof_pos"], float(d["fps"])
         m = mujoco.MjModel.from_xml_path(XML or str(ROBOT_XML_DICT["asimov"]))
         data = mujoco.MjData(m)
+        check_dof_width(m, dp.shape[1], rel)
         ren = mujoco.Renderer(m, H, W); cam = mujoco.MjvCamera()
         cam.azimuth = 135; cam.elevation = -10; cam.distance = 2.2
         rp = rp.copy(); rp[:, :2] -= rp[0, :2]

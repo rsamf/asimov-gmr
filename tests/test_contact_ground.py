@@ -59,7 +59,9 @@ def test_contact_mask_all_false_when_both_feet_airborne_and_moving():
 
 def _neutral_qpos(zs):
     """Neutral standing pose (all joints 0, upright) at each root height in `zs`."""
-    q = np.zeros((len(zs), 32))
+    import mujoco
+    nq = mujoco.MjModel.from_xml_path(str(XML)).nq   # follows the description
+    q = np.zeros((len(zs), nq))
     q[:, 3] = 1.0            # wxyz identity quat
     q[:, 2] = zs
     return q

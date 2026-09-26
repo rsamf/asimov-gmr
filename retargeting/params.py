@@ -13,8 +13,10 @@ REPO = HERE.parent
 ASSET_ROOT = REPO / "assets"
 IK_CONFIG_ROOT = REPO / "configs"
 
-# path of the XML inside an asimov-1 checkout
-_XML_IN_CHECKOUT = pathlib.Path("sim-model") / "xmls" / "asimov.xml"
+# Path of the XML inside an asimov-1 checkout. Upstream renamed asimov.xml ->
+# asimov_1.xml, so both are accepted: a pinned older checkout still resolves.
+_XMLS_IN_CHECKOUT = (pathlib.Path("sim-model") / "xmls" / "asimov_1.xml",
+                     pathlib.Path("sim-model") / "xmls" / "asimov.xml")
 
 # Conventional places to look when neither env var is set, so a side-by-side
 # clone of asimov-1 just works.
@@ -56,10 +58,11 @@ def resolve_asimov_xml():
         dirs.append(pathlib.Path(env_dir).expanduser())
     dirs.extend(_CANDIDATE_DIRS)
     for d in dirs:
-        p = d / _XML_IN_CHECKOUT
-        if p.is_file():
-            return p.resolve()
-        looked.append(str(p))
+        for rel in _XMLS_IN_CHECKOUT:
+            p = d / rel
+            if p.is_file():
+                return p.resolve()
+            looked.append(str(p))
 
     raise RuntimeError(_HOWTO.format(looked="\n  " + "\n  ".join(looked)))
 

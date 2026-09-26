@@ -30,8 +30,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 import smplx_to_asimov as S  # noqa: E402
 from smplx_to_asimov import _geom_lowest_z, BODY_MODELS  # noqa: E402
+from retargeting.utils.model import check_dof_width  # noqa: E402
 
 DATASET = CACHE = None   # set in main(); compute_one reads them post-fork
+
+# Residuals are measured against the SMPL-X targets, so the source clips must be
+# re-read; the pipeline exports ASIMOV_AMASS_DIR for exactly this.
+AMASS_DIR = os.environ.get("ASIMOV_AMASS_DIR", "")
 
 FLOAT_THRESH = 0.02                         # m; lowest geom above this = airborne
 FOOT_HUMAN = ("left_foot", "right_foot")
@@ -78,10 +83,11 @@ def compute_one(pkl):
     rel = rel[len("_rejected_glitch/"):] if rel.startswith("_rejected_glitch/") else rel
     ds, sub, clip = rel[:-4].split("/", 2)          # strip .pkl
     clip_name = f"{ds}__{sub}__{clip[:-6] if clip.endswith('_poses') else clip}"
-    src = f"{ROBO}/motions/{ds}/{sub}/{clip}.npz"
+    src = os.path.join(AMASS_DIR, ds, sub, f"{clip}.npz")
     try:
         data = pickle.load(open(pkl, "rb"))
         rp, rr, dp = data["root_pos"], data["root_rot"], data["dof_pos"]
+        check_dof_width(m, dp.shape[1], clip_name)
         n = len(rp)
         # --- float %: lowest geom per frame from the saved qpos ---
         airborne = 0
@@ -141,6 +147,9 @@ def main():
     ap.add_argument("dataset", help="retargeted dataset dir (the pkl tree)")
     ap.add_argument("--workers", type=int, default=12)
     a = ap.parse_args()
+    if not AMASS_DIR or not os.path.isdir(AMASS_DIR):
+        ap.error("metrics need the AMASS corpus to recompute IK residuals; "
+                 "set ASIMOV_AMASS_DIR (the pipeline does this for you)")
     DATASET = a.dataset
     CACHE = f"{DATASET}/clip_metrics.json"
     pkls = sorted(glob.glob(os.path.join(DATASET, "**", "*.pkl"), recursive=True))

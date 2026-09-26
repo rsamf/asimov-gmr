@@ -37,17 +37,19 @@ UP_DOT_MIN = 0.0
 HEAD_Z_MIN = 0.30
 HEAD_LINK = "neck_pitch_link"
 BASE_LINK = "pelvis_link"
-# compile_training_dataset keeps these 23 of 25 dofs (neck pitch/yaw dropped),
-# so in training the neck joints sit at 0 — mirror that here.
-KEPT_DOF = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+# Which model columns the 23 training joints occupy — read from the robot
+# description, because that mapping changed when upstream froze the neck
+# (25 hinges -> 23). Any unlisted joint stays at 0, exactly as in training.
 
 _G = {}
 
 
 def _init():
     import retargeting as g
+    from retargeting.utils.model import actuated_columns
     m = mujoco.MjModel.from_xml_path(str(g.ROBOT_XML_DICT["asimov"]))
-    _G.update(m=m, d=mujoco.MjData(m),
+    kept = np.array(actuated_columns(m))
+    _G.update(m=m, d=mujoco.MjData(m), kept=kept,
               base=mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, BASE_LINK),
               head=mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, HEAD_LINK))
 
@@ -57,6 +59,7 @@ def scan_one(npz):
     if not _G:
         _init()
     m, d, base, head = _G["m"], _G["d"], _G["base"], _G["head"]
+    kept = _G["kept"]
     name = os.path.splitext(os.path.basename(npz))[0]
     try:
         z = np.load(npz)
@@ -72,7 +75,7 @@ def scan_one(npz):
             q[:3] = rp[i]
             q[3:7] = rr[i]                       # wxyz, as the npz stores it
             q[7:] = 0.0
-            q[7 + np.array(KEPT_DOF)] = dp[i]    # neck stays 0, like training
+            q[7 + kept] = dp[i]                  # unlisted joints stay 0, like training
             d.qpos[:] = q
             mujoco.mj_forward(m, d)
             base_z[i] = d.xpos[base][2]

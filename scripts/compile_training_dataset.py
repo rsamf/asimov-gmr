@@ -5,7 +5,8 @@ Per clip -> one .npz with exactly three arrays (shared first dim F):
   base_frame_wxyz (F,4)  root quaternion, wxyz (w first)
   joint_angles    (F,23) actuated joints, radians, ASIMOV_ACTUATED_JOINT_NAMES order
 
-Source: the hybrid retarget pkls (root_pos, root_rot[xyzw], dof_pos[25], fps).
+Source: the retarget pkls (root_pos, root_rot[xyzw], dof_pos, fps). The joint
+layout is read from the robot description, not assumed.
 Steps: drop rejected clips, resample to exactly 30 fps (so src_fps | physics_fps),
 select the 23 actuated joints (drop the 2 neck joints), xyzw->wxyz, drop sub-min clips.
 """
@@ -14,34 +15,24 @@ import numpy as np
 import mujoco
 from scipy.spatial.transform import Rotation as R, Slerp
 from retargeting import ROBOT_XML_DICT
+from retargeting.utils.model import ACTUATED_JOINTS, actuated_columns, check_dof_width
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
-# canonical 23 actuated joints (rgmt ASIMOV_ACTUATED_JOINT_NAMES), right-arm before left
-TARGET = [
-    "left_hip_pitch", "left_hip_roll", "left_hip_yaw", "left_knee", "left_ankle_pitch", "left_ankle_roll",
-    "right_hip_pitch", "right_hip_roll", "right_hip_yaw", "right_knee", "right_ankle_pitch", "right_ankle_roll",
-    "waist_yaw",
-    "right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw", "right_elbow", "right_wrist_yaw",
-    "left_shoulder_pitch", "left_shoulder_roll", "left_shoulder_yaw", "left_elbow", "left_wrist_yaw",
-]
+# canonical 23 actuated joints (rgmt ASIMOV_ACTUATED_JOINT_NAMES order);
+# defined once in the package so the scripts cannot drift apart
+TARGET = ACTUATED_JOINTS
 
 
 def joint_columns():
-    """Map each TARGET joint to its column in dof_pos (= qpos[7:]) order."""
-    m = mujoco.MjModel.from_xml_path(str(ROBOT_XML_DICT["asimov"]))
-    name2col = {}
-    for j in range(m.njnt):
-        if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE:
-            nm = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j).replace("_joint", "")
-            name2col[nm] = int(m.jnt_qposadr[j] - 7)
-    missing = [n for n in TARGET if n not in name2col]
-    assert not missing, f"target joints not in model: {missing}"
-    cols = [name2col[n] for n in TARGET]
-    assert len(cols) == 23, len(cols)
-    assert "neck_yaw" not in TARGET and "neck_pitch" not in TARGET
-    return cols
+    """Columns of the 23 actuated joints within dof_pos (= qpos[7:]).
+
+    Derived from the robot description: the model has been 25 hinges (with a
+    neck) and is now 23 (neck frozen), and this returns the same joints either
+    way rather than a hardcoded index list.
+    """
+    return actuated_columns(ROBOT_XML_DICT["asimov"])
 
 
 def resample(rp, rr_xyzw, dp, fps, tgt_fps):
@@ -145,7 +136,6 @@ def main():
 
     diff = load_difficulty(a.dataset)
     cols = joint_columns()
-    assert cols == [0,1,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18,19,20,21,22,23,24], cols
     rej = set(json.load(open(a.rejects))) if os.path.exists(a.rejects) else set()
     # Hard floor from the training env, not from taste: sampling needs
     # room >= _max_lookahead = L+1 = 11 UPSAMPLED frames (rgmt track_env.py), and
@@ -171,6 +161,7 @@ def main():
             continue
         try:
             d = pickle.load(open(p, "rb"))
+            check_dof_width(ROBOT_XML_DICT["asimov"], d["dof_pos"].shape[1], rel)
             out = resample(d["root_pos"].astype(np.float64), d["root_rot"].astype(np.float64),
                            d["dof_pos"].astype(np.float64), float(d["fps"]), a.tgt_fps)
             if out is None:

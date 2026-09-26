@@ -24,4 +24,8 @@ def test_asimov_retarget_one_frame():
     frames, fps = get_smplx_data_offline_fast(data, bm, out, tgt_fps=30)
     gmr = GMR(src_human="smplx", tgt_robot="asimov", actual_human_height=h, verbose=False)
     qpos = gmr.retarget(frames[0])
-    assert qpos.shape[0] == 32   # 7 base + 25 joints
+    # width follows the robot description (7 base + its hinges), which has
+    # been both 32 and 30 as upstream froze the neck
+    from retargeting import ROBOT_XML_DICT
+    from retargeting.utils.model import n_hinges
+    assert qpos.shape[0] == 7 + n_hinges(ROBOT_XML_DICT["asimov"])

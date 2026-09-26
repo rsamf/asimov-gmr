@@ -63,7 +63,13 @@ def _forward_frames(body_model, betas, root_orient, pose_body, trans, chunk=512)
         for i in range(0, n, chunk):
             k = min(i + chunk, n) - i
             out = body_model(
-                betas=b, global_orient=go[i:i + k], body_pose=bp[i:i + k],
+                # Every input must carry the chunk's batch size. smplx expands
+                # `betas` to the batch but leaves an omitted `expression` at
+                # batch 1, then concatenates the two — which raises. Passing
+                # expression explicitly keeps the shapes consistent.
+                betas=b.expand(k, -1),
+                expression=torch.zeros(k, body_model.num_expression_coeffs),
+                global_orient=go[i:i + k], body_pose=bp[i:i + k],
                 transl=tr[i:i + k],
                 left_hand_pose=torch.zeros(k, 45), right_hand_pose=torch.zeros(k, 45),
                 jaw_pose=torch.zeros(k, 3), leye_pose=torch.zeros(k, 3),
