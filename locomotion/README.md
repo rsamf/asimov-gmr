@@ -16,7 +16,9 @@ uv run locomotion/classify_locomotion.py --amass <AMASS_DIR> [--out curation/loc
 ```
 
 `asimov-gmr run` executes the first form as its `locomotion` stage, after
-`recompile`. `--freeze` and `--amass` are deliberate manual steps.
+`recompile`. `--freeze` and `--amass` are deliberate manual steps. Several
+release dirs may be passed at once (a base release plus a recovery run);
+each gets its own `clip_locomotion.json` and the freeze is their union.
 
 ## Taxonomy (`rules.py`)
 
@@ -125,6 +127,31 @@ other classes:
    turn-in-place is ACCAD "Turn around", Eyes_Japan `turn-*` and Transitions
    `turntwist`. No keyword rule can grow these; a kinematic pass over the
    code-named collections (CMU, BMLmovi) is the only route.
+
+## With the recovery run (`tune_loco`, 2026-09-26)
+
+The 795 candidates were retargeted as their own release (`asimov-gmr run
+--clips curation/locomotion_candidates.txt`, symlinked into the shared
+layout as `tune_loco`): 786 clean, 6 glitch, 3 errors (one empty KIT clip,
+two SSM_synced clips whose gender field the SMPL-X loader cannot read), 0
+fallen. 775 of them select. The frozen subset is now the union of `tune_v8`
+and `tune_loco`:
+
+| class | v8 | + loco | total selected | time |
+|---|---|---|---|---|
+| walk_fwd | 174 | 228 | 402 | 57.5 min |
+| walk_turn | 138 | 445 | 583 | 71.8 min |
+| walk_back | 14 | 77 | 91 | 10.7 min |
+| turn | 5 | 20 | 25 | 9.9 min |
+| strafe | 11 | 0 | 11 | 0.9 min |
+| idle | 3 | 5 | 8 | 1.4 min |
+| **total** | **345** | **775** | **1120** | **152 min** |
+
+Most of the recovered clips label `hard` under the frozen difficulty
+cutoffs, driven by joint saturation (KIT slow walks sit at 16.5 % against
+the 15.9 % hard cutoff; KIT walking was already at 14.7 % in v8). Ankle-roll
+saturation is 0 and the robot description is unchanged, so this is the
+metric's known reading of straight-legged slow walking, not a regression.
 
 ## QA (`--qa`)
 

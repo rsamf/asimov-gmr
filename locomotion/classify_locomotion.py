@@ -3,7 +3,7 @@ motion-matching locomotion subset.
 
 Three modes:
 
-  classify_locomotion.py <retargeted_dir> [--train <train_dir>] [--freeze]
+  classify_locomotion.py <retargeted_dir>... [--train <train_dir>] [--freeze]
       Tag every clip in a release and write <retargeted_dir>/clip_locomotion.json
       (joined by the clip explorer). A clip is SELECTED when its class is a
       walking-speed gait, it carries no blocking tag, it is not in the human
@@ -11,7 +11,9 @@ Three modes:
       compiled still wins), it made it into the compiled training set, and its
       airborne fraction is at most FLOAT_MAX_PCT.
       --freeze also writes curation/locomotion_subset.json — the frozen,
-      release-independent list of selected clip names by class.
+      release-independent list of selected clip names by class. Several
+      release dirs may be given (a base release plus a recovery run); each
+      gets its own clip_locomotion.json and the freeze is their union.
 
   classify_locomotion.py <retargeted_dir> --qa
       Cross-check the NAME-based labels against the retargeted root trajectory
@@ -175,6 +177,7 @@ def print_summary(data):
 
 
 def freeze(data, release_label, path=os.path.join(CURATION, "locomotion_subset.json")):
+    """Write the frozen subset. `data` may be the union of several releases."""
     _, sel = summarize(data)
     by_class = defaultdict(list)
     for name, v in sorted(data.items()):
@@ -342,9 +345,10 @@ def write_candidates(cands, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("retargeted", nargs="?", help="retargeted release dir (manifest.json + pkls)")
+    ap.add_argument("retargeted", nargs="*", help="retargeted release dir(s) (manifest.json + pkls)")
     ap.add_argument("--train", help="compiled training set dir (compile_summary.json); "
-                                    "auto-detected from the release layout when omitted")
+                                    "auto-detected from the release layout when omitted "
+                                    "(only valid with a single release dir)")
     ap.add_argument("--rejects", default=os.path.join(CURATION, "rejects.json"),
                     help="human reject list; rejected clips are never selected")
     ap.add_argument("--freeze", action="store_true",
@@ -366,18 +370,29 @@ def main():
     if not a.retargeted:
         ap.error("a retargeted dir or --amass is required")
 
-    train = _train_dir_for(a.retargeted, a.train)
-    print(f"release: {a.retargeted}\ntraining set: {train or '(none found; using manifest status)'}")
-    data = classify_release(a.retargeted, train, a.rejects)
-    if a.qa:
-        qa(a.retargeted, data)
-        return
-    path = write_release_json(a.retargeted, data)
-    print_summary(data)
-    print(f"DONE -> {path}  ({len(data)} clips, rules {RULES_VERSION})")
+    if a.train and len(a.retargeted) > 1:
+        ap.error("--train applies to a single release dir")
+    union, labels = {}, []
+    for rd in a.retargeted:
+        train = _train_dir_for(rd, a.train)
+        print(f"release: {rd}\ntraining set: {train or '(none found; using manifest status)'}")
+        data = classify_release(rd, train, a.rejects)
+        if a.qa:
+            qa(rd, data)
+            continue
+        path = write_release_json(rd, data)
+        print_summary(data)
+        print(f"DONE -> {path}  ({len(data)} clips, rules {RULES_VERSION})")
+        dup = set(union) & set(data)
+        if dup:
+            print(f"NOTE: {len(dup)} clip(s) appear in more than one release; "
+                  f"the later one wins in the freeze")
+        union.update(data)
+        labels.append(os.path.basename(os.path.abspath(rd)))
     if a.freeze:
-        label = os.path.basename(os.path.abspath(a.retargeted))
-        fp = freeze(data, label)
+        if len(labels) > 1:
+            print_summary(union)
+        fp = freeze(union, labels if len(labels) > 1 else labels[0])
         print(f"FROZEN -> {fp}")
 
 
