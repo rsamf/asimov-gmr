@@ -45,12 +45,17 @@ _HINGE = [j for j in range(_M.njnt) if _M.jnt_type[j] == mujoco.mjtJoint.mjJNT_H
 _NAMES = [mujoco.mj_id2name(_M, mujoco.mjtObj.mjOBJ_JOINT, j) for j in _HINGE]
 _LO = np.array([_M.jnt_range[j][0] for j in _HINGE]); _HI = np.array([_M.jnt_range[j][1] for j in _HINGE])
 _ANKLE = [i for i, n in enumerate(_NAMES) if "ankle_roll" in n]
+# overall saturation averages the 23 ACTUATED joints only (not the passive
+# neck of the 25-hinge description), so the number and the difficulty cutoffs
+# frozen on it mean the same thing across description versions.
+from retargeting.utils.model import ACTUATED_JOINTS as _ACTUATED
+_ACT = [_NAMES.index(n + "_joint") for n in _ACTUATED]
 _EPS = 0.035  # ~2 deg
 
 
 def feasibility(dof_pos):
     atlim = (dof_pos <= _LO + _EPS) | (dof_pos >= _HI - _EPS)
-    return float(atlim[:, _ANKLE].any(1).mean() * 100), float(atlim.mean() * 100)
+    return float(atlim[:, _ANKLE].any(1).mean() * 100), float(atlim[:, _ACT].mean() * 100)
 
 
 # Glitch detector: an IK solution discontinuity shows up as a per-frame joint

@@ -150,8 +150,10 @@ and `tune_loco`:
 Most of the recovered clips label `hard` under the frozen difficulty
 cutoffs, driven by joint saturation (KIT slow walks sit at 16.5 % against
 the 15.9 % hard cutoff; KIT walking was already at 14.7 % in v8). Ankle-roll
-saturation is 0 and the robot description is unchanged, so this is the
-metric's known reading of straight-legged slow walking, not a regression.
+saturation is 0. Part of this is an artefact: the recovery run used the 23-hinge
+description (neck welded) while the cutoffs were frozen on 25-hinge data, and
+`overall_sat` then averaged over all hinges, so it read 25/23 higher. Since
+2026-10-10 it averages over the 23 actuated joints only.
 
 ## QA (`--qa`)
 
