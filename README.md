@@ -89,7 +89,9 @@ The curation decisions are in [curation](curation):
 | `curation/expected.json` | the counts `--verify` checks against |
 
 Frozen thresholds (difficulty cutoffs, glitch detector, fall check, framerate
-corrections) live in code with the measurement that set them. Re-run
+corrections) live in code with the measurement that set them. The saturation
+cutoffs were rescaled by 25/23 when `overall_sat` moved from all 25 hinges to
+the 23 actuated joints (welded-neck description); the labels are unchanged. Re-run
 `--verify` and any drift means a different AMASS snapshot, a modified IK config,
 or an edited curation list.
 

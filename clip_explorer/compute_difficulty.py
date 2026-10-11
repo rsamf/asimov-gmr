@@ -39,11 +39,20 @@ from retargeting.utils.clip_names import amass_clip_name
 # 0.65 tuning shifted root_vel; joint_vel/root_ang/tilt barely moved. p75/p95
 # chosen over p60/p90 because worst-of collapses the easy bucket at p60.
 # Re-freeze deliberately (--calibrate + update this note), never silently.
+# sat: the (14.2, 15.9) cutoffs were frozen when `overall_sat` averaged all 25
+# hinges of the old description (the two neck joints never sit at a limit).
+# `overall_sat` now averages the 23 actuated joints, which multiplies every
+# clip's value by 25/23 and nothing else (re-retargeting the same 3383 clips
+# on the welded-neck description reproduced the old per-joint saturation to
+# 0.01%). The cutoffs are therefore scaled by 25/23 -> (15.43, 17.28), rounded
+# to the one-decimal resolution `sat_pct` is stored at so the stored v8 labels
+# are reproduced (3375/3383 agree; the rest are rounding ties). Same meaning,
+# new denominator; not a recalibration.
 CUTOFFS = {
     "joint_vel": (29.8, 46.6),   # deg/frame at 30 fps (~900 / ~1400 deg/s)
     "root_vel":  (1.32, 2.54),   # m/s (~jog / ~run)
     "root_ang":  (211.3, 466.3), # deg/s (moderate turn / fast spin-whip)
-    "sat":       (14.2, 15.9),   # % of frame x joint cells at limit
+    "sat":       (15.4, 17.3),   # % of frame x ACTUATED-joint cells at limit (see above)
     "tilt":      (28.7, 48.7),   # deg from upright (deep bend / near-ground)
 }
 LABELS = ("easy", "medium", "hard")
