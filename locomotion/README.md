@@ -120,8 +120,8 @@ beyond 1 %, wrist reach ≤ 0.30 m forward / 0.45 m lateral, tilt ≤ 20°,
 pelvis dip ≤ 0.06 m, elbow flexed > 60° in ≤ 5 % of frames, hands ≥ 0.35 m
 from the head). On render (18 picks, 2026-10-22) the ordinary gates let
 through a high-knee march and arm gestures that these limits catch; the
-clips they pass are plain walking. The explorer's "Kinematic picks" preset
-lists them with `loco src = kinematic` for review.
+clips they pass are plain walking. In the explorer the `loco src` facet
+(`kinematic`) lists them for review.
 
 ## Selection
 
@@ -229,10 +229,9 @@ two TCD_handMocap walks that step in place. Eyeball them in the explorer.
 
 Open the explorer with `ROBOTICS_ROOT` pointing at the corpus, apply the
 "Locomotion subset" preset, and step through rows with the arrow keys; the
-`loco` facet narrows to one gait at a time. The "Pose-gated locomotion"
-preset shows what the gates removed, grouped by gate, with the `hand z`,
-`arm up` and `foot lift` columns to sort by and the full gate list in the
-detail pane. To loosen or tighten a gate edit `GATES` in `pose_gates.py`,
+`loco` facet narrows to one gait at a time. The `pose` facet shows what
+the gates removed, grouped by gate, with the `hand z`, `arm up` and
+`foot lift` columns to sort by and the full gate list in the detail pane. To loosen or tighten a gate edit `GATES` in `pose_gates.py`,
 rerun it with `--regate`, then the classifier with `--freeze`. Add a bad clip's name to
 `curation/rejects.json` (format `DS/subject/clip_poses.mp4`; ACCAD titles
 carry double spaces that must match exactly), then rerun the classifier with
