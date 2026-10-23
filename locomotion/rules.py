@@ -24,7 +24,7 @@ every output so a frozen subset records which rules produced it.
 """
 import re
 
-RULES_VERSION = "2026-09-10.2"
+RULES_VERSION = "2026-10-22.1"
 
 CLASSES = ("walk_fwd", "walk_back", "strafe", "turn", "walk_turn", "idle",
            "run", "other", "unknown")
@@ -60,7 +60,11 @@ TAG_RULES = [
     ("carry", r"carry|with box|lift|pick ?up|put down|pizzadelivery|castbox"),
     ("gesture", r"wave|wipe|wash|shower|dry|stir|pour|mix|drink|guitar|violin|"
                 r"drum|point|highfive|conversation|salut|bow\b|greeting|gesture|"
-                r"pose\b|pray|swing|sway|look for|lookfor|thinking"),
+                r"pose\b|pray|swing|sway|look for|lookfor|thinking|"
+                # Eyes_Japan "turn-01-call", "walk-29-look down", "audience-02-
+                # standing set": phone to the ear, head turned, arms waving —
+                # seen on render 2026-10-22 (they also trip the pose gates)
+                r"look (at|around|up|down)|audience|\bcall\b"),
 ]
 
 # BioMotionLab_NTroje captured its walks stepping IN PLACE: measured from the

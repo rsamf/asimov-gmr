@@ -57,7 +57,7 @@ uv run asimov-gmr run --amass <path_to_amass_clips> --out ./out --stage retarget
 
 The full stages in order:
 
-retarget → metrics → difficulty → compile → fallen → merge → recompile → locomotion → (optional) videos
+retarget → metrics → difficulty → compile → fallen → merge → recompile → pose → locomotion → (optional) videos
 
 | stage | produces |
 |---|---|
@@ -68,6 +68,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 | `fallen` | flags references that already trip the training env's fall check |
 | `merge` | unions the human reject list with the fallen list |
 | `recompile` | final training set, stamped with difficulty and train/test split |
+| `pose` | forward-kinematics pose features and gates per clip: T-pose bookends, raised hands, fists up, squats ([locomotion](locomotion)) |
 | `locomotion` | gait class per clip from its name + the motion-matching subset flag ([locomotion](locomotion)) |
 | `videos` | small MP4 per clip for the review UI |
 
@@ -111,7 +112,7 @@ or an edited curation list.
 | **training set** | **4,003 clips · 10.20 h · 30 fps** |
 | difficulty | 900 easy · 2,361 medium · 742 hard |
 | split | 3,823 train · 180 test (60/60/60) |
-| locomotion subset | 1,120 clips · 2.54 h |
+| locomotion subset | 1,041 clips · 1.95 h |
 
 These are the numbers `--verify` checks; they move whenever the corpus does.
 

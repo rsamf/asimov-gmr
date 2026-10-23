@@ -42,6 +42,28 @@ export const PRESETS: Preset[] = [
     sorting: [{ id: "loco", desc: false }],
   },
   {
+    id: "pose-gated",
+    label: "Pose-gated locomotion",
+    description: "Walking-class clips the pose gates removed from the subset, grouped by gate",
+    filters: [
+      {
+        id: "loco",
+        value: {
+          kind: "facet",
+          values: ["walk_fwd", "walk_back", "strafe", "turn", "walk_turn", "idle"],
+        },
+      },
+      {
+        id: "pose",
+        value: {
+          kind: "facet",
+          values: ["tpose", "hands_up", "arms_out", "arms_bent", "hand_head", "high_step", "lean", "crouch"],
+        },
+      },
+    ],
+    sorting: [{ id: "pose", desc: false }],
+  },
+  {
     id: "worst-saturation",
     label: "Worst saturation",
     description: "Highest joint-limit saturation first, nothing filtered",

@@ -45,7 +45,7 @@ subprocess — it is orchestration only, so every stage stays independently
 runnable and debuggable:
 
 ```
-retarget → metrics → difficulty → compile → fallen → merge → recompile → locomotion → [videos]
+retarget → metrics → difficulty → compile → fallen → merge → recompile → pose → locomotion → [videos]
 ```
 
 | script | role |
@@ -59,6 +59,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 | `scripts/feasibility_scan.py` | joint-limit saturation diagnostics |
 | `clip_explorer/compute_metrics.py` | float% + pelvis-relative residuals |
 | `clip_explorer/compute_difficulty.py` | easy/medium/hard (`--calibrate` to re-freeze) |
+| `locomotion/pose_gates.py` | FK pose features + gates per clip (`clip_pose.json`; T-pose, hands up, squat...); thresholds in `GATES` with provenance |
 | `locomotion/classify_locomotion.py` | name-based gait class + motion-matching subset (`--freeze`, `--amass` candidate scan, `--qa`); rules in `locomotion/rules.py` |
 | `clip_explorer/render_videos.py` | per-clip review MP4s |
 | `clip_explorer/app.py` | the review UI (localhost:5001) |

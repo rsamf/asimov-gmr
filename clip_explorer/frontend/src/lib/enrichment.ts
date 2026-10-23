@@ -9,12 +9,13 @@ import { tokenOf } from "./filters"
  * in app.py just appears. Entries here only add semantics.
  */
 
-export type DetailGroup = "ik" | "dynamics" | "locomotion" | "training" | "provenance" | "other"
+export type DetailGroup = "ik" | "dynamics" | "locomotion" | "pose" | "training" | "provenance" | "other"
 
 export const GROUP_LABELS: Record<DetailGroup, string> = {
   ik: "IK quality",
   dynamics: "Dynamics",
   locomotion: "Locomotion",
+  pose: "Pose gates",
   training: "Training feedback",
   provenance: "Provenance",
   other: "Other",
@@ -56,6 +57,10 @@ export const ENRICHMENT: Record<string, Enrichment> = {
   difficulty: { group: "dynamics", semantic: "difficulty", width: 86 },
   loco: { group: "locomotion", align: "left", width: 90 },
   loco_set: { group: "locomotion", width: 70 },
+  pose: { group: "pose", align: "left", width: 96 },
+  hand_z: { unit: "cm", group: "pose", histogram: true, width: 66 },
+  arm_up: { unit: "%", group: "pose", histogram: true, width: 62 },
+  foot_lift: { unit: "cm", group: "pose", histogram: true, width: 70 },
   split: { group: "training", semantic: "split", width: 62 },
   status: { group: "provenance", semantic: "status", align: "left", width: 74 },
   removed: { group: "provenance", semantic: "removed", align: "left", width: 88 },
@@ -68,6 +73,11 @@ export const ENRICHMENT: Record<string, Enrichment> = {
   driver: { group: "dynamics" },
   loco_tags: { group: "locomotion" },
   loco_why: { group: "locomotion" },
+  pose_gates: { group: "pose" },
+  tpose_frames: { group: "pose" },
+  hand_head_cm: { unit: "cm", group: "pose" },
+  pelvis_dip_cm: { unit: "cm", group: "pose" },
+  elbow_bent_pct: { unit: "%", group: "pose" },
   frames: { group: "provenance" },
   duration_s: { unit: "s", group: "provenance" },
   src: { group: "provenance" },

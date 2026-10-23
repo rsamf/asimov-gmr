@@ -147,8 +147,26 @@ V2_COLS = [
     ("loco_set", "loco set", "text",
      "yes = in the motion-matching locomotion subset: a walking-speed class, "
      "no blocking tag (props, perturbation, terrain, stylized, airborne, combat, "
-     "in-place capture...), in the compiled training set, float <= 5%. "
-     "Frozen list: curation/locomotion_subset.json."),
+     "in-place capture...), in the compiled training set, float <= 5%, no pose "
+     "gate. Frozen list: curation/locomotion_subset.json."),
+    ("pose", "pose", "text",
+     "First pose gate tripped (locomotion/pose_gates.py, FK over the retargeted "
+     "clip; the full list is in the detail pane): "
+     "tpose = both arms horizontal >= 3 frames (calibration bookend), "
+     "hands_up = a wrist above its shoulder, arms_out = an arm at shoulder "
+     "height > 5% of frames, arms_bent = elbow > 60 deg in > 30% of frames, "
+     "hand_head = wrist within 25 cm of the head, high_step = ankle rise > 30 cm, "
+     "lean = pelvis tilt > 25 deg, crouch = pelvis dips > 8 cm below its median. "
+     "Any gate removes the clip from the locomotion subset; blank = clean."),
+    ("hand_z", "hand z", "f1",
+     "Highest wrist relative to its shoulder joint (cm, + = above the shoulder). "
+     "Walking arm swings sit around -27; a raised hand goes positive."),
+    ("arm_up", "arm up", "f1",
+     "% of frames with a wrist within 10 cm of shoulder height or above: "
+     "T-poses, pointing, fists held at the chest, big horizontal swings."),
+    ("foot_lift", "foot lift", "f1",
+     "Largest ankle rise above its own clip minimum (cm). Walking steps ~10; "
+     "a knee-to-chest step reads 30+."),
     ("split", "split", "text",
      "Standardized held-out split: test = one of the 60 easy + 60 medium + 60 "
      "hard canonical evaluation clips (frozen, dataset-spread; the easy+medium "
@@ -175,6 +193,7 @@ def corpus(root):
         "metrics": os.path.join(ret, "clip_metrics.json"),
         "difficulty": os.path.join(ret, "clip_difficulty.json"),
         "locomotion": os.path.join(ret, "clip_locomotion.json"),
+        "pose": os.path.join(ret, "clip_pose.json"),
         "train_summary": os.path.join(root, "train", "compile_summary.json"),
         "human_rejects": os.path.join(REPO, "curation", "rejects.json"),
         "fallen_drop": os.path.join(root, "fallen_drop.json"),
@@ -304,7 +323,8 @@ def _cache_key(d):
     """
     parts = []
     for k in ("manifest", "metrics", "difficulty", "train_summary",
-              "human_rejects", "fallen_drop", "locomotion", "train_csv", "success_csv"):
+              "human_rejects", "fallen_drop", "locomotion", "pose", "train_csv",
+              "success_csv"):
         p = d.get(k)
         if p:
             try:
@@ -314,6 +334,14 @@ def _cache_key(d):
     p = TEST_SPLIT_PATH
     parts.append((p, os.path.getmtime(p) if os.path.exists(p) else None))
     return tuple(parts)
+
+
+def _cm(m):
+    return None if m is None else round(100.0 * m, 1)
+
+
+def _pct(frac):
+    return None if frac is None else round(100.0 * frac, 1)
 
 
 def build_manifest_ds(d=None):
@@ -341,6 +369,8 @@ def _build_manifest_ds(d):
     sc = load_success(d.get("success_csv"))
     loco_path = d.get("locomotion", "")
     loco = json.load(open(loco_path)) if loco_path and os.path.exists(loco_path) else {}
+    pose_path = d.get("pose", "")
+    pose = json.load(open(pose_path)) if pose_path and os.path.exists(pose_path) else {}
     vdir = d["video_dir"]
     rm = _removed_sets(d)
     out = []
@@ -367,6 +397,18 @@ def _build_manifest_ds(d):
             row["loco_set"] = "yes" if lc.get("selected") else ""
             row["loco_tags"] = ",".join(lc.get("tags") or []) or None
             row["loco_why"] = lc.get("why") or None
+        pf = pose.get(name)
+        if pf is not None and "error" not in pf:
+            gates = pf.get("gates") or []
+            row["pose"] = gates[0] if gates else ""
+            row["pose_gates"] = ",".join(gates) or None
+            row["hand_z"] = _cm(pf.get("wrist_up_m"))
+            row["arm_up"] = _pct(pf.get("arm_raised_frac"))
+            row["foot_lift"] = _cm(pf.get("foot_lift_m"))
+            row["tpose_frames"] = pf.get("tpose_frames")
+            row["hand_head_cm"] = _cm(pf.get("hand_head_m"))
+            row["pelvis_dip_cm"] = _cm(pf.get("pelvis_dip_m"))
+            row["elbow_bent_pct"] = _pct(pf.get("elbow_bent_frac"))
         if rm is not None:
             if name in rm["kept"]:
                 row["removed"] = ""

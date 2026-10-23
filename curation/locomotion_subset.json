@@ -1,6 +1,7 @@
 {
  "created": "2026-10-22",
- "rules_version": "2026-09-10.2",
+ "rules_version": "2026-10-22.1",
+ "gates_version": "2026-10-22.1",
  "selection": {
   "classes": [
    "idle",
@@ -14,96 +15,69 @@
    "no blocking tag",
    "not in curation/rejects.json",
    "in compiled training set",
-   "float_pct <= 5"
+   "float_pct <= 5",
+   "no pose gate (locomotion/pose_gates.py)"
+  ],
+  "pose_gates": [
+   "tpose: tpose_frames >= 3",
+   "hands_up: wrist_up_m > 0",
+   "arms_out: arm_raised_frac > 0.05",
+   "arms_bent: elbow_bent_frac > 0.3",
+   "hand_head: hand_head_m < 0.25",
+   "high_step: foot_lift_m > 0.3",
+   "lean: tilt_deg > 25",
+   "crouch: pelvis_dip_m > 0.08"
   ]
  },
  "counts": {
   "idle": {
-   "clips": 8,
-   "seconds": 82.0
+   "clips": 3,
+   "seconds": 13.0
   },
   "strafe": {
-   "clips": 11,
-   "seconds": 55.1
+   "clips": 5,
+   "seconds": 22.9
   },
   "turn": {
-   "clips": 25,
-   "seconds": 593.8
+   "clips": 3,
+   "seconds": 16.5
   },
   "walk_back": {
-   "clips": 91,
-   "seconds": 644.1
+   "clips": 83,
+   "seconds": 464.8
   },
   "walk_fwd": {
-   "clips": 402,
-   "seconds": 3447.2
+   "clips": 371,
+   "seconds": 2240.9
   },
   "walk_turn": {
-   "clips": 583,
-   "seconds": 4309.9
+   "clips": 576,
+   "seconds": 4271.1
   }
  },
  "clips": {
   "idle": [
    "ACCAD__Female1General_c3d__A1 - Stand",
    "ACCAD__Male1General_c3d__General A1 - Stand",
-   "ACCAD__Male2General_c3d__A1- Stand",
-   "Eyes_Japan_Dataset__kaiwa__audience-01-standing set 1-kaiwa",
-   "Eyes_Japan_Dataset__kaiwa__audience-02-standing set 2-kaiwa",
-   "HumanEva__S1__Static",
-   "HumanEva__S2__Static",
-   "HumanEva__S3__Static"
+   "ACCAD__Male2General_c3d__A1- Stand"
   ],
   "strafe": [
    "ACCAD__Female1Walking_c3d__B22 - side step left",
    "ACCAD__Male1Walking_c3d__Walk B22 - Side step left",
    "ACCAD__Male1Walking_c3d__Walk B23 - Side step right",
    "ACCAD__Male2Walking_c3d__B22 -  side step left",
-   "ACCAD__Male2Walking_c3d__B23 -  side step right",
-   "ACCAD__MartialArtsWalksTurns_c3d__E10 - side step right",
-   "ACCAD__MartialArtsWalksTurns_c3d__E9 - side step left",
-   "Transitions_mocap__mazen_c3d__walksideways_stand",
-   "Transitions_mocap__mazen_c3d__walksideways_turntwist180",
-   "Transitions_mocap__mazen_c3d__walksideways_walk",
-   "Transitions_mocap__mazen_c3d__walksideways_walkbackwards"
+   "ACCAD__Male2Walking_c3d__B23 -  side step right"
   ],
   "turn": [
-   "ACCAD__MartialArtsWalksTurns_c3d__E1 - Turn around right",
-   "ACCAD__MartialArtsWalksTurns_c3d__E2 - Turn around left",
-   "Eyes_Japan_Dataset__aita__turn-01-call-aita",
-   "Eyes_Japan_Dataset__aita__turn-02-look around-aita",
-   "Eyes_Japan_Dataset__aita__turn-03-look at-aita",
-   "Eyes_Japan_Dataset__aita__turn-05-turn-aita",
-   "Eyes_Japan_Dataset__hamada__turn-01-call-hamada",
-   "Eyes_Japan_Dataset__hamada__turn-02-look around-hamada",
-   "Eyes_Japan_Dataset__hamada__turn-03-look at-hamada",
-   "Eyes_Japan_Dataset__hamada__turn-05-turn-hamada",
-   "Eyes_Japan_Dataset__kaiwa__turn-01-call-kaiwa",
-   "Eyes_Japan_Dataset__kaiwa__turn-02-look around-kaiwa",
-   "Eyes_Japan_Dataset__kaiwa__turn-03-look at-kaiwa",
-   "Eyes_Japan_Dataset__kaiwa__turn-05-turn-kaiwa",
-   "Eyes_Japan_Dataset__kawaguchi__turn-01-call-kawaguchi",
-   "Eyes_Japan_Dataset__kawaguchi__turn-02-look around-kawaguchi",
-   "Eyes_Japan_Dataset__kawaguchi__turn-03-look at-kawaguchi",
-   "Eyes_Japan_Dataset__kawaguchi__turn-05-turn-kawaguchi",
-   "Eyes_Japan_Dataset__shiono__turn-01-call-shiono",
-   "Eyes_Japan_Dataset__shiono__turn-02-look around-shiono",
-   "Eyes_Japan_Dataset__shiono__turn-03-look at-shiono",
    "KIT__442__Drehung01",
    "KIT__442__Drehung02",
-   "KIT__442__Drehung03",
-   "Transitions_mocap__mazen_c3d__turntwist_stand"
+   "KIT__442__Drehung03"
   ],
   "walk_back": [
    "ACCAD__Female1Walking_c3d__B4 - stand to walk back",
    "ACCAD__Female1Walking_c3d__B6 - walk backwards to stand",
    "ACCAD__Female1Walking_c3d__B7 - walk backwards turn forwards",
    "ACCAD__Male2Walking_c3d__B4 - Stand to Walk backwards",
-   "Eyes_Japan_Dataset__aita__walk-05-backward-aita",
-   "Eyes_Japan_Dataset__hamada__walk-05-backward-hamada",
-   "Eyes_Japan_Dataset__kanno__walk-05-backward-kanno",
-   "Eyes_Japan_Dataset__kudo__walk-05-backward-kudo",
-   "Eyes_Japan_Dataset__shiono__walk-05-backward-shiono",
    "KIT__10__WalkingStraightBackwards01",
    "KIT__10__WalkingStraightBackwards02",
    "KIT__10__WalkingStraightBackwards03",
@@ -182,35 +156,13 @@
    "KIT__9__WalkingStraightBackwards07",
    "KIT__9__WalkingStraightBackwards09",
    "KIT__9__WalkingStraightBackwards10",
-   "SFU__0005__0005_BackwardsWalk001",
-   "Transitions_mocap__mazen_c3d__turntwist_walkbackwards",
-   "Transitions_mocap__mazen_c3d__walkbackwards_stand",
-   "Transitions_mocap__mazen_c3d__walkbackwards_turntwist180"
+   "SFU__0005__0005_BackwardsWalk001"
   ],
   "walk_fwd": [
    "ACCAD__Female1Walking_c3d__B1 - stand to walk",
    "ACCAD__Female1Walking_c3d__B2 - walk to stand",
    "ACCAD__Female1Walking_c3d__B2 - walk to stand t2",
    "ACCAD__Female1Walking_c3d__B3 - walk1",
-   "Eyes_Japan_Dataset__aita__walk-01-normal-aita",
-   "Eyes_Japan_Dataset__aita__walk-04-fast-aita",
-   "Eyes_Japan_Dataset__aita__walk-22-look around-aita",
-   "Eyes_Japan_Dataset__frederic__walk-04-fast-frederic",
-   "Eyes_Japan_Dataset__hamada__walk-01-normal-hamada",
-   "Eyes_Japan_Dataset__hamada__walk-04-fast-hamada",
-   "Eyes_Japan_Dataset__hamada__walk-22-look around-hamada",
-   "Eyes_Japan_Dataset__hamada__walk-28-look up-hamada",
-   "Eyes_Japan_Dataset__hamada__walk-29-look down-hamada",
-   "Eyes_Japan_Dataset__ichige__walk-29-look down-ichige",
-   "Eyes_Japan_Dataset__kaiwa__walk-29-look down-kaiwa",
-   "Eyes_Japan_Dataset__kanno__walk-01-normal-kanno",
-   "Eyes_Japan_Dataset__kanno__walk-04-fast-kanno",
-   "Eyes_Japan_Dataset__kanno__walk-29-look down-kanno",
-   "Eyes_Japan_Dataset__kudo__walk-01-normal-kudo",
-   "Eyes_Japan_Dataset__kudo__walk-04-fast-kudo",
-   "Eyes_Japan_Dataset__shiono__walk-28-look up-shiono",
-   "Eyes_Japan_Dataset__takiguchi__walk-28-look up-takiguchi",
-   "Eyes_Japan_Dataset__takiguchi__walk-29-look down-takiguchi",
    "HumanEva__S1__Walking_3",
    "HumanEva__S2__Walking_1",
    "HumanEva__S2__Walking_3",
@@ -424,7 +376,6 @@
    "KIT__359__walking_slow09",
    "KIT__359__walking_slow10",
    "KIT__3__walk_6m_straight_line04",
-   "KIT__3__walk_6m_straight_line06",
    "KIT__3__walking_fast02",
    "KIT__3__walking_fast03",
    "KIT__3__walking_fast04",
@@ -578,18 +529,7 @@
    "SFU__0008__0008_Walking002",
    "SFU__0018__0018_Walking001",
    "TCD_handMocap__ExperimentDatabase__Walking02_A",
-   "TCD_handMocap__ExperimentDatabase__Walking02_B",
-   "TotalCapture__s1__walking1",
-   "TotalCapture__s1__walking2",
-   "TotalCapture__s1__walking3",
-   "TotalCapture__s2__walking1",
-   "TotalCapture__s2__walking2",
-   "TotalCapture__s2__walking3",
-   "TotalCapture__s3__walking1",
-   "TotalCapture__s3__walking2",
-   "TotalCapture__s3__walking3",
-   "TotalCapture__s4__walking2",
-   "TotalCapture__s5__walking2"
+   "TCD_handMocap__ExperimentDatabase__Walking02_B"
   ],
   "walk_turn": [
    "ACCAD__Female1Walking_c3d__B10 - walk turn left (45)",
@@ -605,7 +545,6 @@
    "ACCAD__Male1Walking_c3d__Walk B15 - Walk turn around",
    "ACCAD__Male2Walking_c3d__B11 -  Walk turn left 135",
    "ACCAD__Male2Walking_c3d__B13 -  Walk turn right 90",
-   "ACCAD__Male2Walking_c3d__B14 -  Walk turn right 45",
    "ACCAD__Male2Walking_c3d__B14 -  Walk turn right 45 t2",
    "ACCAD__Male2Walking_c3d__B15 -  Walk turn around",
    "ACCAD__Male2Walking_c3d__B9 -  Walk turn left 90",
@@ -623,7 +562,6 @@
    "BioMotionLab_NTroje__rub021__0027_circle_walk",
    "BioMotionLab_NTroje__rub022__0026_circle_walk",
    "BioMotionLab_NTroje__rub023__0027_circle_walk",
-   "BioMotionLab_NTroje__rub025__0026_circle_walk",
    "BioMotionLab_NTroje__rub026__0027_circle_walk",
    "BioMotionLab_NTroje__rub028__0027_circle_walk",
    "BioMotionLab_NTroje__rub029__0027_circle_walk",
@@ -868,7 +806,6 @@
    "KIT__317__turn_left10",
    "KIT__317__turn_right01",
    "KIT__317__turn_right02",
-   "KIT__317__turn_right03",
    "KIT__317__turn_right04",
    "KIT__317__turn_right05",
    "KIT__317__turn_right06",
@@ -896,7 +833,6 @@
    "KIT__348__turn_right08",
    "KIT__348__turn_right09",
    "KIT__348__turn_right10",
-   "KIT__359__turn_left01",
    "KIT__359__turn_left02",
    "KIT__359__turn_left03",
    "KIT__359__turn_left04",
@@ -912,7 +848,6 @@
    "KIT__359__turn_right06",
    "KIT__359__turn_right07",
    "KIT__359__turn_right08",
-   "KIT__359__turn_right09",
    "KIT__359__turn_right10",
    "KIT__3__turn_left01",
    "KIT__3__turn_left03",
@@ -928,7 +863,6 @@
    "KIT__3__turn_right07",
    "KIT__3__turn_right08",
    "KIT__3__turn_right09",
-   "KIT__3__turn_right10",
    "KIT__424__turn_left01",
    "KIT__424__turn_left02",
    "KIT__424__turn_left03",
@@ -1173,8 +1107,7 @@
    "KIT__9__turn_left07",
    "KIT__9__turn_left08",
    "KIT__9__turn_left09",
-   "KIT__9__turn_left10",
-   "Transitions_mocap__mazen_c3d__turntwist_walk"
+   "KIT__9__turn_left10"
   ]
  }
 }

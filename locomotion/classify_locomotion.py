@@ -8,8 +8,10 @@ Three modes:
       (joined by the clip explorer). A clip is SELECTED when its class is a
       walking-speed gait, it carries no blocking tag, it is not in the human
       reject list (checked directly, so a rejection made after the last
-      compile still wins), it made it into the compiled training set, and its
-      airborne fraction is at most FLOAT_MAX_PCT.
+      compile still wins), it made it into the compiled training set, its
+      airborne fraction is at most FLOAT_MAX_PCT, and it trips no pose gate
+      (pose_gates.py: T-pose bookends, hands raised, fists up, hand to head,
+      knee-to-chest steps, leaning, squatting — read from clip_pose.json).
       --freeze also writes curation/locomotion_subset.json — the list of
       selected clip names by class that downstream consumers read.
 
@@ -45,6 +47,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 from rules import (RULES_VERSION, SELECTABLE, CLASSES,  # noqa: E402
                    classify_title, classify_clip_name)
+from pose_gates import GATES_VERSION, gate_text  # noqa: E402
 from retargeting.utils.clip_names import amass_clip_name  # noqa: E402
 
 CURATION = os.path.join(REPO, "curation")
@@ -105,11 +108,23 @@ def _float_pct(retargeted):
     return {k: v.get("float_pct") for k, v in json.load(open(p)).items()}
 
 
+def _pose_gates(retargeted):
+    """{clip_name: [gate, ...]} from pose_gates.py's cache; {} if it never ran."""
+    p = os.path.join(retargeted, "clip_pose.json")
+    if not os.path.exists(p):
+        return {}
+    return {k: v.get("gates") or [] for k, v in json.load(open(p)).items()}
+
+
 def classify_corpus(retargeted, train=None, rejects=None):
     """{clip_name: {loco, tags, selected, why, rules_version}} for the corpus."""
     names = _manifest_names(retargeted)
     kept = _kept_set(train)
     floats = _float_pct(retargeted)
+    poses = _pose_gates(retargeted)
+    if not poses:
+        print("WARNING: no clip_pose.json — pose gates not applied "
+              "(run locomotion/pose_gates.py)", file=sys.stderr)
     rej = load_rejects(rejects)
     out = {}
     for name, row in names.items():
@@ -127,6 +142,8 @@ def classify_corpus(retargeted, train=None, rejects=None):
             why = "retarget " + str(row.get("status"))
         elif floats.get(name) is not None and floats[name] > FLOAT_MAX_PCT:
             why = f"float {floats[name]:.1f}% > {FLOAT_MAX_PCT:g}%"
+        elif poses.get(name):
+            why = "pose: " + ",".join(poses[name])
         out[name] = {"loco": cls, "tags": tags, "selected": why is None,
                      "why": why or "", "rules_version": RULES_VERSION,
                      "duration_s": row.get("duration_s")}
@@ -170,10 +187,13 @@ def freeze(data, path=os.path.join(CURATION, "locomotion_subset.json")):
     doc = {
         "created": date.today().isoformat(),
         "rules_version": RULES_VERSION,
+        "gates_version": GATES_VERSION,
         "selection": {
             "classes": sorted(SELECTABLE),
             "requires": ["no blocking tag", "not in curation/rejects.json",
-                         "in compiled training set", f"float_pct <= {FLOAT_MAX_PCT:g}"],
+                         "in compiled training set", f"float_pct <= {FLOAT_MAX_PCT:g}",
+                         "no pose gate (locomotion/pose_gates.py)"],
+            "pose_gates": gate_text(),
         },
         "counts": {c: {"clips": n, "seconds": round(s, 1)} for c, (n, s) in sorted(sel.items())},
         "clips": {c: by_class[c] for c in sorted(by_class)},
