@@ -225,6 +225,31 @@ outliers it lists are mixed clips (out-and-back Transitions loops, ACCAD
 fighting stance points the pelvis away from the direction of travel, and
 two TCD_handMocap walks that step in place. Eyeball them in the explorer.
 
+## Full-selection review (2026-10-23)
+
+Every selected clip, every walking-class clip the gates or strict limits
+removed, and every walking-class clip over the float cap was rendered as a
+10-frame contact sheet (1,941 clips) and inspected.
+
+- **Selected (1,449)**: all walking. Ten CMU/BMLmovi kinematic picks show a
+  brief arm extension (one or two frames of a pointing-like swing). An
+  arm-elevation feature (shoulder-to-wrist angle from vertical) does not
+  separate them: the gesture clips and plain walks both peak at 50-70 deg,
+  because a walking arm swing reaches the same elevation. They stay in.
+- **Pose gates (241)**: no over-reach except the known T-pose bookends
+  (TotalCapture, Transitions *mazen*, Eyes_Japan *kanno*, KIT 3
+  walk_6m_straight_line06, MPI_HDM05 dg/mm 01-03), where the walking
+  inside the clip is clean. Trimming is the open option.
+- **Strict limits (83)**: ~25 plain walks sit just over a limit
+  (wrist_fwd 0.30-0.35 m, tilt 20-23 deg, pelvis_dip 0.06-0.075 m). The
+  limits are at p98-p99 of the name-selected walks, and loosening them to
+  admit those 25 also admits ~7 more arm-extension clips (CMU 133_15,
+  133_23, 73_05, 73_06, 123_06, 91_17, 70_06), so they stay as they are.
+- **Float cap (168)**: the 5-8 % band is mostly plain walks whose feet
+  float during the retarget (KIT 425 walking_*, BMLmovi); higher floats are
+  jumps, bends and martial-arts steps. Floating feet are bad motion-matching
+  data whatever the gait, so the cap stays at 5 %.
+
 ## Manual filtering
 
 Open the explorer with `ROBOTICS_ROOT` pointing at the corpus, apply the
