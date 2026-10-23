@@ -2,7 +2,7 @@
 
 A clip's class and tags are derived from its TITLE alone (the part of
 ``<DATASET>__<subject>__<clip>`` after the second ``__``), so the same rules
-run over a retargeted release and over a raw AMASS tree. Nothing here reads
+run over the retargeted corpus and over a raw AMASS tree. Nothing here reads
 motion data — the root trajectory is used only as a QA cross-check in
 ``classify_locomotion.py --qa``.
 

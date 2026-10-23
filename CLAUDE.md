@@ -77,7 +77,10 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
   AMASS layout is derived from the path *shape*, not a hardcoded root.
 - **Explorer columns are server-driven**: add a column in `app.py` and it
   appears; touch `frontend/src/lib/enrichment.ts` only for semantic rendering.
-  Releases are **discovered** under `ROBOTICS_ROOT`, not enumerated.
+- **One corpus, no versions.** `ROBOTICS_ROOT` is a pipeline `--out` dir
+  (`retargeted/`, `train/`, `videos/`) and is what the explorer shows. Older
+  retargets are obsolete the moment a newer one exists and are never named in
+  the repo. Adding clips = append to `curation/clips.txt`, rerun with `--resume`.
 
 ## Hard-won decisions (don't re-litigate without reading the report)
 
@@ -105,8 +108,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 
 ## Reproducibility artifacts
 
-`curation/` holds what makes a rerun match: `clips.txt` (exact source clips),
-`rejects.json`, `test_split.json`, `expected.json` (the `--verify` target),
-`locomotion_subset.json` (frozen motion-matching pick) and
-`locomotion_candidates.txt` (never-retargeted locomotion to recover).
+`curation/` holds what makes a rerun match: `clips.txt` (every source clip in
+the corpus), `rejects.json`, `test_split.json`, `expected.json` (the
+`--verify` target) and `locomotion_subset.json` (the motion-matching pick).
 These are clip *names* and thresholds — never motion data.

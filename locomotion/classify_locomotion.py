@@ -3,17 +3,15 @@ motion-matching locomotion subset.
 
 Three modes:
 
-  classify_locomotion.py <retargeted_dir>... [--train <train_dir>] [--freeze]
-      Tag every clip in a release and write <retargeted_dir>/clip_locomotion.json
+  classify_locomotion.py <retargeted_dir> [--train <train_dir>] [--freeze]
+      Tag every clip in the corpus and write <retargeted_dir>/clip_locomotion.json
       (joined by the clip explorer). A clip is SELECTED when its class is a
       walking-speed gait, it carries no blocking tag, it is not in the human
-      reject list (checked directly, so a rejection made after the release was
-      compiled still wins), it made it into the compiled training set, and its
+      reject list (checked directly, so a rejection made after the last
+      compile still wins), it made it into the compiled training set, and its
       airborne fraction is at most FLOAT_MAX_PCT.
-      --freeze also writes curation/locomotion_subset.json — the frozen,
-      release-independent list of selected clip names by class. Several
-      release dirs may be given (a base release plus a recovery run); each
-      gets its own clip_locomotion.json and the freeze is their union.
+      --freeze also writes curation/locomotion_subset.json — the list of
+      selected clip names by class that downstream consumers read.
 
   classify_locomotion.py <retargeted_dir> --qa
       Cross-check the NAME-based labels against the retargeted root trajectory
@@ -56,33 +54,20 @@ FLOAT_MAX_PCT = 5.0     # clip_metrics float_pct above this = jump or grounding 
 BATCH_EXCLUDE_SUBSTR = ("treadmill", "crawl", "_lie", "upstairs", "downstairs", "stagei")
 
 
-# ---- release classification -------------------------------------------------
+# ---- corpus classification --------------------------------------------------
 
 def _manifest_names(retargeted):
-    """{clip_name: manifest row} for a release."""
+    """{clip_name: manifest row} for the corpus."""
     path = os.path.join(retargeted, "manifest.json")
     return {amass_clip_name(c["src"])[0]: c for c in json.load(open(path))["clips"]}
 
 
 def _train_dir_for(retargeted, explicit):
-    """Locate the compiled training set for a release.
-
-    Two layouts exist: the shared corpus (<root>/asimov/retargeted/tune_X ->
-    <root>/asimov/motions_train/tune_X) and a pipeline run (<out>/retargeted ->
-    <out>/train)."""
+    """The compiled training set: <corpus>/train next to <corpus>/retargeted."""
     if explicit:
         return explicit
-    r = os.path.abspath(retargeted)
-    parent, name = os.path.split(r)
-    if os.path.basename(parent) == "retargeted":
-        cand = os.path.join(os.path.dirname(parent), "motions_train", name)
-        if os.path.isdir(cand):
-            return cand
-    if name == "retargeted":
-        cand = os.path.join(parent, "train")
-        if os.path.isdir(cand):
-            return cand
-    return None
+    cand = os.path.join(os.path.dirname(os.path.abspath(retargeted)), "train")
+    return cand if os.path.isdir(cand) else None
 
 
 def _kept_set(train):
@@ -120,8 +105,8 @@ def _float_pct(retargeted):
     return {k: v.get("float_pct") for k, v in json.load(open(p)).items()}
 
 
-def classify_release(retargeted, train=None, rejects=None):
-    """{clip_name: {loco, tags, selected, why, rules_version}} for a release."""
+def classify_corpus(retargeted, train=None, rejects=None):
+    """{clip_name: {loco, tags, selected, why, rules_version}} for the corpus."""
     names = _manifest_names(retargeted)
     kept = _kept_set(train)
     floats = _float_pct(retargeted)
@@ -148,7 +133,7 @@ def classify_release(retargeted, train=None, rejects=None):
     return out
 
 
-def write_release_json(retargeted, data):
+def write_corpus_json(retargeted, data):
     path = os.path.join(retargeted, "clip_locomotion.json")
     json.dump(data, open(path, "w"))
     return path
@@ -176,8 +161,7 @@ def print_summary(data):
     print(f"{'total':10} {sum(census.values()):6d} {tot_n:9d} {tot_s / 3600:10.2f}")
 
 
-def freeze(data, release_label, path=os.path.join(CURATION, "locomotion_subset.json")):
-    """Write the frozen subset. `data` may be the union of several releases."""
+def freeze(data, path=os.path.join(CURATION, "locomotion_subset.json")):
     _, sel = summarize(data)
     by_class = defaultdict(list)
     for name, v in sorted(data.items()):
@@ -185,7 +169,6 @@ def freeze(data, release_label, path=os.path.join(CURATION, "locomotion_subset.j
             by_class[v["loco"]].append(name)
     doc = {
         "created": date.today().isoformat(),
-        "source_release": release_label,
         "rules_version": RULES_VERSION,
         "selection": {
             "classes": sorted(SELECTABLE),
@@ -302,7 +285,7 @@ def _curated_sets():
 
 
 def scan_amass(amass):
-    """[(rel_path, class, seconds)] of selectable, tag-free, never-retargeted clips."""
+    """[(rel_path, class, seconds)] of selectable, tag-free clips not yet in clips.txt."""
     have, rej = _curated_sets()
     out = []
     for p in sorted(glob.glob(os.path.join(amass, "*", "*", "*_poses.npz"))):
@@ -345,10 +328,9 @@ def write_candidates(cands, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("retargeted", nargs="*", help="retargeted release dir(s) (manifest.json + pkls)")
+    ap.add_argument("retargeted", nargs="?", help="<corpus>/retargeted (manifest.json + pkls)")
     ap.add_argument("--train", help="compiled training set dir (compile_summary.json); "
-                                    "auto-detected from the release layout when omitted "
-                                    "(only valid with a single release dir)")
+                                    "default: the sibling train/ of the corpus")
     ap.add_argument("--rejects", default=os.path.join(CURATION, "rejects.json"),
                     help="human reject list; rejected clips are never selected")
     ap.add_argument("--freeze", action="store_true",
@@ -370,30 +352,18 @@ def main():
     if not a.retargeted:
         ap.error("a retargeted dir or --amass is required")
 
-    if a.train and len(a.retargeted) > 1:
-        ap.error("--train applies to a single release dir")
-    union, labels = {}, []
-    for rd in a.retargeted:
-        train = _train_dir_for(rd, a.train)
-        print(f"release: {rd}\ntraining set: {train or '(none found; using manifest status)'}")
-        data = classify_release(rd, train, a.rejects)
-        if a.qa:
-            qa(rd, data)
-            continue
-        path = write_release_json(rd, data)
-        print_summary(data)
-        print(f"DONE -> {path}  ({len(data)} clips, rules {RULES_VERSION})")
-        dup = set(union) & set(data)
-        if dup:
-            print(f"NOTE: {len(dup)} clip(s) appear in more than one release; "
-                  f"the later one wins in the freeze")
-        union.update(data)
-        labels.append(os.path.basename(os.path.abspath(rd)))
+    train = _train_dir_for(a.retargeted, a.train)
+    print(f"corpus: {a.retargeted}\ntraining set: {train or '(none found; using manifest status)'}")
+    data = classify_corpus(a.retargeted, train, a.rejects)
+    if a.qa:
+        qa(a.retargeted, data)
+        return
+    path = write_corpus_json(a.retargeted, data)
+    print_summary(data)
+    print(f"DONE -> {path}  ({len(data)} clips, rules {RULES_VERSION})")
     if a.freeze:
-        if len(labels) > 1:
-            print_summary(union)
-        fp = freeze(union, labels if len(labels) > 1 else labels[0])
-        print(f"FROZEN -> {fp}")
+        fp = freeze(data)
+        print(f"SUBSET -> {fp}")
 
 
 if __name__ == "__main__":

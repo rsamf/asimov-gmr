@@ -17,11 +17,11 @@ const RATES = [0.25, 0.5, 1, 1.5, 2]
  * selection change instead of recreating the element (which flashes and
  * resets playbackRate).
  */
-export function VideoPlayer({ dataset, clip }: { dataset: string; clip: ClipRow | null }) {
+export function VideoPlayer({ clip }: { clip: ClipRow | null }) {
   const ref = useRef<HTMLVideoElement>(null)
   const [rate, setRate] = useState(1)
 
-  const src = clip?.has_video ? videoUrl(dataset, clip.video) : null
+  const src = clip?.has_video ? videoUrl(clip.video) : null
 
   useEffect(() => {
     const v = ref.current

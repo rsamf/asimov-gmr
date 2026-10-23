@@ -1,9 +1,5 @@
 {
- "created": "2026-09-26",
- "source_release": [
-  "tune_v8",
-  "tune_loco"
- ],
+ "created": "2026-10-22",
  "rules_version": "2026-09-10.2",
  "selection": {
   "classes": [

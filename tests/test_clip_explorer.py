@@ -24,16 +24,17 @@ render_videos = _load("render_videos", "clip_explorer/render_videos.py")
 
 
 def _register(monkeypatch, **overrides):
-    """Register a synthetic dataset release for the API tests.
+    """Point the app at a synthetic corpus for the API tests.
 
-    Releases are discovered from disk, so tests must not assume any particular
-    one exists — they register their own pointing at tmp_path.
+    The corpus is whatever ROBOTICS_ROOT holds, so tests must not assume one
+    exists — they build their own path bundle under tmp_path.
     """
-    d = clip_app.release("test")
+    d = clip_app.corpus("/nonexistent")
     d.update(overrides)
-    d.setdefault("train_csv", None)
-    d.setdefault("success_csv", None)
-    monkeypatch.setitem(clip_app.DATASETS, "test", d)
+    d["train_csv"] = overrides.get("train_csv")
+    d["success_csv"] = overrides.get("success_csv")
+    monkeypatch.setattr(clip_app, "CORPUS", d)
+    monkeypatch.setattr(clip_app, "_CACHE", None)
     return d
 
 
@@ -145,7 +146,7 @@ def test_resolve_video_blocks_escapes(video_dir):
 
 
 def test_resolve_video_allows_symlinked_cache_entries(tmp_path):
-    """Regression: a hub-cached release stores each video as a symlink into a
+    """Regression: a hub-cached corpus stores each video as a symlink into a
     blob store. Resolving the symlink target puts it outside video_dir, which
     previously 403'd every video after the first fetch."""
     blob_dir = tmp_path / "blobs"
@@ -184,7 +185,7 @@ def test_v2_api_joins_manifest_and_metrics_cache(tmp_path, monkeypatch):
     vd = root / "vid"; (vd / "CMU" / "55").mkdir(parents=True)
     (vd / "CMU" / "55" / "55_07_poses.mp4").write_bytes(b"x")
     _register(monkeypatch, manifest=str(root / "manifest.json"), metrics=str(root / "metrics.json"), video_dir=str(vd))
-    d = clip_app.app.test_client().get("/api/clips?dataset=test").get_json()
+    d = clip_app.app.test_client().get("/api/clips").get_json()
     assert d["total"] == 1
     c = d["clips"][0]
     assert c["clip_name"] == "CMU__55__55_07" and c["dataset"] == "CMU"
@@ -197,7 +198,7 @@ def test_v2_api_joins_manifest_and_metrics_cache(tmp_path, monkeypatch):
 
 def test_v2_api_empty_when_no_manifest(tmp_path, monkeypatch):
     _register(monkeypatch, manifest=str(tmp_path / "nope.json"))
-    d = clip_app.app.test_client().get("/api/clips?dataset=test").get_json()
+    d = clip_app.app.test_client().get("/api/clips").get_json()
     assert d["total"] == 0 and d["clips"] == []
 
 
@@ -214,7 +215,7 @@ def test_api_joins_difficulty_json(tmp_path, monkeypatch):
                             "max_joint_vel": 4.9, "max_root_speed_ms": 0.42,
                             "sat_pct": 19.9, "max_tilt_deg": 12.3}}))
     _register(monkeypatch, manifest=str(root / "manifest.json"), metrics=str(root / "none.json"), difficulty=str(root / "difficulty.json"), video_dir=str(root))
-    d = clip_app.app.test_client().get("/api/clips?dataset=test").get_json()
+    d = clip_app.app.test_client().get("/api/clips").get_json()
     c = d["clips"][0]
     assert c["difficulty"] == "hard" and c["driver"] == "sat"
     assert c["root_v"] == 0.42 and c["tilt"] == 12.3
@@ -236,7 +237,7 @@ def test_api_split_column_marks_test_and_train(tmp_path, monkeypatch):
         {"test": {"easy": ["CMU__55__55_07"], "medium": [], "hard": []}}))
     _register(monkeypatch, manifest=str(root / "manifest.json"), metrics=str(root / "none.json"), difficulty=str(root / "none.json"), train_summary=str(root / "summary.json"), video_dir=str(root))
     monkeypatch.setattr(clip_app, "TEST_SPLIT_PATH", str(root / "test_split.json"))
-    d = clip_app.app.test_client().get("/api/clips?dataset=test").get_json()
+    d = clip_app.app.test_client().get("/api/clips").get_json()
     by = {c["clip_name"]: c for c in d["clips"]}
     assert by["CMU__55__55_07"]["split"] == "test"
     assert by["CMU__55__55_08"]["split"] == "train"
@@ -255,7 +256,7 @@ def test_api_joins_success_csv_pass_column(tmp_path, monkeypatch):
         "clip,split,difficulty,label,success_passes,n_passes\n"
         "CMU__55__55_07,train,easy,failed,1,3\n")
     _register(monkeypatch, manifest=str(root / "manifest.json"), metrics=str(root / "none.json"), difficulty=str(root / "none.json"), success_csv=str(root / "success.csv"), video_dir=str(root))
-    d = clip_app.app.test_client().get("/api/clips?dataset=test").get_json()
+    d = clip_app.app.test_client().get("/api/clips").get_json()
     by = {c["clip_name"]: c for c in d["clips"]}
     assert by["CMU__55__55_07"]["pass"] == "failed"
     assert by["CMU__55__55_08"]["pass"] is None       # not in the CSV -> em-dash
@@ -272,7 +273,7 @@ def test_api_difficulty_absent_renders_none(tmp_path, monkeypatch):
     ]}
     (root / "manifest.json").write_text(json.dumps(man))
     _register(monkeypatch, manifest=str(root / "manifest.json"), metrics=str(root / "none.json"), difficulty=str(root / "none.json"), video_dir=str(root))
-    d = clip_app.app.test_client().get("/api/clips?dataset=test").get_json()
+    d = clip_app.app.test_client().get("/api/clips").get_json()
     c = d["clips"][0]
     assert c["difficulty"] is None and c["root_v"] is None and c["tilt"] is None
 
@@ -330,7 +331,7 @@ def test_assets_served_with_immutable_cache(tmp_path, monkeypatch):
 
 
 
-# ---- release caching + video index (Space-facing behaviour) ----
+# ---- corpus caching + video index (Space-facing behaviour) ----
 
 def test_api_caches_until_inputs_change(tmp_path, monkeypatch):
     """A repeat request must not re-parse the manifest, but an edit must show."""
@@ -343,13 +344,13 @@ def test_api_caches_until_inputs_change(tmp_path, monkeypatch):
     _register(monkeypatch, manifest=str(mpath), metrics=str(tmp_path / "none.json"),
               difficulty=str(tmp_path / "none.json"), video_dir=str(tmp_path))
     # identity holds at the builder (the API re-serializes, so compare there)
-    first = clip_app.build_manifest_ds("test")
-    assert clip_app.build_manifest_ds("test") is first      # served from cache
+    first = clip_app.build_manifest_ds()
+    assert clip_app.build_manifest_ds() is first            # served from cache
 
     man["clips"][0]["overall_sat"] = 42.0
     mpath.write_text(json.dumps(man))
     os.utime(mpath, (0, 0))                    # force a distinct mtime
-    fresh = clip_app.build_manifest_ds("test")
+    fresh = clip_app.build_manifest_ds()
     assert fresh is not first and fresh[0]["sat"] == 42.0   # invalidated by the edit
     assert clip_app.app.test_client().get(
         "/api/clips?dataset=test").get_json()["clips"][0]["sat"] == 42.0

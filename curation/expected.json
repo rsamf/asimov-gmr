@@ -1,23 +1,23 @@
 {
-  "source_clips": 3388,
+  "source_clips": 4179,
   "retarget": {
-    "ok": 3257,
-    "glitch": 130,
-    "error": 1
+    "ok": 4039,
+    "glitch": 136,
+    "error": 4
   },
   "training_set": {
-    "clips": 3221,
-    "frames": 917503,
-    "hours": 8.495,
+    "clips": 4003,
+    "frames": 1101283,
+    "hours": 10.197,
     "fps": 30.0
   },
   "difficulty": {
-    "hard": 712,
-    "medium": 1702,
-    "easy": 807
+    "hard": 742,
+    "medium": 2361,
+    "easy": 900
   },
   "split": {
-    "train": 3041,
+    "train": 3823,
     "test": 180
   },
   "fallen_dropped": 36,

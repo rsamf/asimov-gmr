@@ -122,3 +122,6 @@ node_modules/
 # training-run results dropped in by the training repo (private)
 clip_metrics*.csv
 clip_success*.csv
+
+# design notes from Claude brainstorming sessions stay local
+docs/superpowers/

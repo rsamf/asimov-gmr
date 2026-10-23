@@ -9,26 +9,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { PRESETS, type Preset } from "@/lib/presets"
-import type { ClipRow, DatasetInfo } from "@/types"
+import type { ClipRow } from "@/types"
 
 interface TopBarProps {
-  datasets: DatasetInfo[]
-  dataset: string
-  onDatasetChange: (name: string) => void
   onApplyPreset: (p: Preset) => void
   table: Table<ClipRow>
   onShowHelp: () => void
 }
 
 export function TopBar({
-  datasets,
-  dataset,
-  onDatasetChange,
   onApplyPreset,
   table,
   onShowHelp,
 }: TopBarProps) {
-  const current = datasets.find((d) => d.name === dataset)
   const hideable = table
     .getAllLeafColumns()
     .filter((c) => c.id !== "clip_name" && c.id !== "has_video")
@@ -41,28 +34,6 @@ export function TopBar({
           Asimov <span className="text-muted-foreground">· Clip Explorer</span>
         </h1>
       </div>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="font-mono text-xs">
-            {current?.label ?? dataset}
-            <ChevronDown className="text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {datasets.map((d) => (
-            <DropdownMenuItem
-              key={d.name}
-              onSelect={() => onDatasetChange(d.name)}
-              className="font-mono text-xs"
-            >
-              <span className="w-7 text-muted-foreground">{d.name}</span>
-              {d.label}
-              {d.name === dataset && <span className="ml-auto pl-3">·</span>}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

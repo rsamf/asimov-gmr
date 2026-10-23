@@ -23,11 +23,9 @@ const EXTRA_ORDER = ["succ_passes", "last_kpe_mm", "frames", "duration_s", "src"
 export function DetailPane({
   clip,
   resp,
-  dataset,
 }: {
   clip: ClipRow | null
   resp: ClipsResponse
-  dataset: string
 }) {
   const stats = columnStats(resp)
   const colByKey = new Map(resp.columns.map((c) => [c.k, c]))
@@ -54,7 +52,7 @@ export function DetailPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
-      <VideoPlayer dataset={dataset} clip={clip} />
+      <VideoPlayer clip={clip} />
       {clip && (
         <>
           <div className="flex items-start gap-1">

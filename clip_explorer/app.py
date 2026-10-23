@@ -1,10 +1,10 @@
 """Browse retargeted asimov clips: sortable quality metrics + the retargeted video.
 
-Dataset releases are DISCOVERED under the data root (any
-<ROBOTICS_ROOT>/asimov/retargeted/tune_<name>/manifest.json) and switched via
-/api/clips?dataset=<name>; each joins its release's manifest, metrics cache,
-difficulty file, and any training-run CSV drop-ins. Point ROBOTICS_ROOT at the
-output of `asimov-gmr run` to browse your own results.
+There is ONE corpus: the output directory of `asimov-gmr run` (ROBOTICS_ROOT,
+default <repo>/out), laid out as retargeted/ + train/ + videos/. The API joins
+its manifest, metric caches, difficulty and locomotion files, the compile
+summary and any training-run CSV drop-ins. No releases, no versions: the
+corpus is whatever is on disk now.
 
 The UI is a built React app (clip_explorer/frontend/); build it once with
   cd clip_explorer/frontend && npm install && npm run build
@@ -33,22 +33,14 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import hf_data  # noqa: E402
 
-# Data root holding the releases to browse, laid out as
-#   <root>/asimov/retargeted/tune_<name>/   (manifest + metric caches)
-#   <root>/asimov/motions_train/tune_<name>/
-#   <root>/asimov/review_videos/tune_<name>/
-# Defaults to the pipeline's own output dir, so `asimov-gmr run --out out` then
-# `uv run clip_explorer/app.py` just works. Point ROBOTICS_ROOT elsewhere to
-# browse a shared corpus.
-ROBO = (hf_data.bootstrap() if hf_data.enabled()
-        else os.environ.get("ROBOTICS_ROOT") or os.path.join(REPO, "out"))
-DATA_ROOT = ROBO
+# The corpus directory: a pipeline --out dir (retargeted/, train/, videos/).
+# Defaults to <repo>/out so `asimov-gmr run --out out` then
+# `uv run clip_explorer/app.py` just works; set ROBOTICS_ROOT for a shared one.
+DATA_ROOT = (hf_data.bootstrap() if hf_data.enabled()
+             else os.environ.get("ROBOTICS_ROOT") or os.path.join(REPO, "out"))
 
 # Per-clip performance of the trained policy (dropped in by the training run),
-# keyed by clip_name; joined into BOTH datasets so success/MPKPE are browsable
-# across the whole corpus.
-# Each release joins the CSV of the training run that consumed it, so
-# succ/mpkpe always reflect the policy actually trained on that data.
+# keyed by clip_name: clip_metrics.csv + clip_success.csv at the repo root.
 def _train_csv(env_var, name):
     """Env var wins; else first existing of repo root / _do_not_commit (the
     user archives past runs' CSVs there); else the root path (renders as —)."""
@@ -60,9 +52,7 @@ def _train_csv(env_var, name):
     return os.path.join(REPO, name)
 
 
-TRAIN_METRICS_CSV = _train_csv("TRAIN_METRICS_CSV", "clip_metrics.csv")
-
-# canonical held-out test list (release-independent; scripts/make_test_split.py)
+# canonical held-out test list (scripts/make_test_split.py)
 TEST_SPLIT_PATH = os.environ.get(
     "TEST_SPLIT_PATH", os.path.join(REPO, "curation", "test_split.json"))
 # columns appended to every dataset (concise headers); missing values render as '—'
@@ -176,57 +166,28 @@ V2_COLS = [
      "failed. Sort by this column to review exactly what was dropped."),
 ]
 
-def release(name, root=None):
-    """Path bundle for one dataset release (`tune_<name>` under the data root).
-
-    A release is just a directory convention, so releases are discovered rather
-    than enumerated — the pipeline's output directory works as-is, and so does a
-    dataset snapshot downloaded on a Space.
-    """
-    root = root or ROBO
-    ret = f"{root}/asimov/retargeted/tune_{name}"
+def corpus(root):
+    """Path bundle for the corpus at `root` (a pipeline --out directory)."""
+    ret = os.path.join(root, "retargeted")
     return {
-        "label": f"all training ({name})",
-        "video_dir": f"{root}/asimov/review_videos/tune_{name}",
-        "manifest": f"{ret}/manifest.json",
-        "metrics": f"{ret}/clip_metrics.json",
-        "difficulty": f"{ret}/clip_difficulty.json",
-        "train_summary": f"{root}/asimov/motions_train/tune_{name}/compile_summary.json",
-        "human_rejects": f"{root}/asimov/retargeted/tune/rejects.json",
-        "fallen_drop": f"{ret}/fallen_drop.json",
-        "locomotion": f"{ret}/clip_locomotion.json",
+        "video_dir": os.path.join(root, "videos"),
+        "manifest": os.path.join(ret, "manifest.json"),
+        "metrics": os.path.join(ret, "clip_metrics.json"),
+        "difficulty": os.path.join(ret, "clip_difficulty.json"),
+        "locomotion": os.path.join(ret, "clip_locomotion.json"),
+        "train_summary": os.path.join(root, "train", "compile_summary.json"),
+        "human_rejects": os.path.join(REPO, "curation", "rejects.json"),
+        "fallen_drop": os.path.join(root, "fallen_drop.json"),
         "columns": V2_COLS + TRAIN_COLS,
-        "train_csv": _train_csv(f"TRAIN_METRICS_CSV_{name.upper()}",
-                                f"clip_metrics_tune_{name}_medium.csv"),
-        "success_csv": _train_csv(f"SUCCESS_CSV_{name.upper()}",
-                                  f"clip_success_tune_{name}_medium.csv"),
+        "train_csv": _train_csv("TRAIN_METRICS_CSV", "clip_metrics.csv"),
+        "success_csv": _train_csv("SUCCESS_CSV", "clip_success.csv"),
         "sort": ("sat", -1),            # highest joint-limit saturation first
     }
 
 
-def discover_releases(root=None):
-    """{name: release} for every tune_<name>/manifest.json under the data root,
-    newest last (natural order, so v10 would sort after v9)."""
-    root = root or ROBO
-    names = []
-    for m in glob.glob(f"{root}/asimov/retargeted/tune_*/manifest.json"):
-        name = os.path.basename(os.path.dirname(m))[len("tune_"):]
-        if name:
-            names.append(name)
-    names.sort(key=lambda s: [int(t) if t.isdigit() else t
-                              for t in re.split(r"(\d+)", s)])
-    return {n: release(n, root) for n in names}
-
-
-DATASETS = discover_releases()
-DEFAULT_DATASET = next(reversed(DATASETS), None)
+CORPUS = corpus(DATA_ROOT)
 
 app = Flask(__name__)
-
-
-def _dataset(name):
-    return DATASETS.get(name) or (DATASETS[DEFAULT_DATASET]
-                                 if DEFAULT_DATASET else None)
 
 
 def _num(v):
@@ -239,7 +200,7 @@ def _num(v):
     return int(f) if f.is_integer() else f
 
 
-def load_train_metrics(path=TRAIN_METRICS_CSV):
+def load_train_metrics(path):
     """Per-clip trained-policy metrics keyed by clip_name (empty if the CSV is absent)."""
     if not path or not os.path.exists(path):
         return {}
@@ -266,9 +227,9 @@ def load_success(path):
 
 
 def _video_index(video_dir):
-    """Set of video paths available for a release, or None to stat per clip.
+    """Set of video paths available, or None to stat per clip.
 
-    A release may ship `index.json` (a flat list of relative mp4 paths) next to
+    The videos dir may ship `index.json` (a flat list of relative mp4 paths) next to
     its videos. Reading one file beats ~3.4k stat() calls per request, and it is
     the only workable option when the videos live in a remote repo that is
     fetched lazily.
@@ -330,14 +291,14 @@ def _removed_sets(d):
             "fallen": _reject_names(d.get("fallen_drop"))}
 
 
-_CACHE = {}
+_CACHE = None
 
 
 def _cache_key(d):
-    """Identity of a release's inputs: paths plus their mtimes.
+    """Identity of the corpus inputs: paths plus their mtimes.
 
-    Keying on mtime means a rebuilt release (or a test pointing the registry at
-    a different directory) invalidates automatically, while repeat requests skip
+    Keying on mtime means a rebuilt corpus (or a test pointing CORPUS at a
+    different directory) invalidates automatically, while repeat requests skip
     re-parsing several MB of JSON — which matters when the data root is a
     network-backed snapshot rather than local disk.
     """
@@ -355,19 +316,19 @@ def _cache_key(d):
     return tuple(parts)
 
 
-def build_manifest_ds(key):
-    """Join a release's manifest with its metric caches and training drop-ins."""
-    d = DATASETS[key]
+def build_manifest_ds(d=None):
+    """Join the corpus manifest with its metric caches and training drop-ins."""
+    global _CACHE
+    d = d or CORPUS
     ck = _cache_key(d)
-    hit = _CACHE.get(key)
-    if hit and hit[0] == ck:
-        return hit[1]
-    rows = _build_manifest_ds(key, d)
-    _CACHE[key] = (ck, rows)
+    if _CACHE and _CACHE[0] == ck:
+        return _CACHE[1]
+    rows = _build_manifest_ds(d)
+    _CACHE = (ck, rows)
     return rows
 
 
-def _build_manifest_ds(key, d):
+def _build_manifest_ds(d):
     if not os.path.exists(d["manifest"]):
         return []
     clips = json.load(open(d["manifest"]))["clips"]
@@ -376,7 +337,7 @@ def _build_manifest_ds(key, d):
     diff = json.load(open(diff_path)) if diff_path and os.path.exists(diff_path) else {}
     tsplit = (set().union(*json.load(open(TEST_SPLIT_PATH))["test"].values())
               if os.path.exists(TEST_SPLIT_PATH) else set())
-    tm = load_train_metrics(d.get("train_csv") or TRAIN_METRICS_CSV)
+    tm = load_train_metrics(d.get("train_csv"))
     sc = load_success(d.get("success_csv"))
     loco_path = d.get("locomotion", "")
     loco = json.load(open(loco_path)) if loco_path and os.path.exists(loco_path) else {}
@@ -441,7 +402,7 @@ def _resolve_video(video_dir, name):
     """Absolute path for a requested video, or None if the request escapes video_dir.
 
     Containment is checked on the REQUESTED path, not on its symlink target.
-    A hub-cached release materializes each video as a symlink into the blob
+    A hub-cached corpus materializes each video as a symlink into the blob
     store, so resolving the target lands outside video_dir and would reject the
     very file that was just fetched. Traversal is still blocked: absolute names
     are refused outright, and any `..` that climbs past the root fails the
@@ -482,39 +443,22 @@ def favicon():
     return send_from_directory(DIST, "favicon.svg")
 
 
-@app.route("/api/datasets")
-def api_datasets():
-    return jsonify([{"name": n, "label": d["label"]} for n, d in DATASETS.items()])
-
-
 @app.route("/api/clips")
 def api_clips():
-    name = request.args.get("dataset") or DEFAULT_DATASET
-    d = _dataset(name)
-    if d is None:                       # no releases found under the data root
-        return jsonify({"dataset": None, "clips": [], "datasets": [],
-                        "columns": [{"k": k, "t": t, "f": f, "d": desc}
-                                    for k, t, f, desc in V2_COLS + TRAIN_COLS],
-                        "sort": {"key": "sat", "dir": -1},
-                        "total": 0, "rendered": 0})
-    clips = build_manifest_ds(name) if name in DATASETS else []
+    clips = build_manifest_ds(CORPUS)
     return jsonify({
-        "dataset": name,
         "clips": clips,
         "datasets": sorted({c["dataset"] for c in clips}),
-        "columns": [{"k": k, "t": t, "f": f, "d": desc} for k, t, f, desc in d["columns"]],
-        "sort": {"key": d["sort"][0], "dir": d["sort"][1]},
+        "columns": [{"k": k, "t": t, "f": f, "d": desc} for k, t, f, desc in CORPUS["columns"]],
+        "sort": {"key": CORPUS["sort"][0], "dir": CORPUS["sort"][1]},
         "total": len(clips),
         "rendered": sum(c["has_video"] for c in clips),
     })
 
 
-@app.route("/video/<dataset>/<path:name>")
-def video(dataset, name):
-    d = _dataset(dataset)
-    if d is None:
-        abort(404)
-    full = _resolve_video(d["video_dir"], name)
+@app.route("/video/<path:name>")
+def video(name):
+    full = _resolve_video(CORPUS["video_dir"], name)
     if full is None:                       # escaped the video dir
         abort(403)
     if not os.path.exists(full) and hf_data.enabled():
@@ -529,10 +473,10 @@ def video(dataset, name):
 
 
 if __name__ == "__main__":
-    if DATASETS:
-        print(f"releases: {', '.join(DATASETS)}  (default {DEFAULT_DATASET})")
+    if os.path.exists(CORPUS["manifest"]):
+        print(f"corpus: {DATA_ROOT}")
     else:
-        print(f"no releases found under {ROBO}/asimov/retargeted/tune_*\n"
+        print(f"no corpus at {DATA_ROOT} (expected retargeted/manifest.json)\n"
               f"  set ROBOTICS_ROOT, or produce one with: asimov-gmr run --out <dir>")
     app.run(host=os.environ.get("HOST", "127.0.0.1"),
             port=int(os.environ.get("PORT", 5001)), threaded=True)

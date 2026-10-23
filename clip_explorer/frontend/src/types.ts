@@ -1,4 +1,4 @@
-/** Server contract for /api/datasets and /api/clips (clip_explorer/app.py). */
+/** Server contract for /api/clips (clip_explorer/app.py). */
 
 export type FormatHint = "text" | "int" | "f1" | "f2" | "f3" | "bool"
 
@@ -8,11 +8,6 @@ export interface ColumnSpec {
   t: string
   f: FormatHint
   d: string
-}
-
-export interface DatasetInfo {
-  name: string
-  label: string
 }
 
 export type Difficulty = "easy" | "medium" | "hard"
@@ -47,7 +42,6 @@ export interface SortSpec {
 }
 
 export interface ClipsResponse {
-  dataset: string
   clips: ClipRow[]
   datasets: string[]
   columns: ColumnSpec[]

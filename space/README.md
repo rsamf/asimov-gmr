@@ -25,7 +25,7 @@ does not retarget anything. Configure:
 
 | variable | | |
 |---|---|---|
-| `HF_DATASET_REPO` | variable | `<owner>/<name>` of the dataset repo holding a release |
+| `HF_DATASET_REPO` | variable | `<owner>/<name>` of the dataset repo holding the corpus |
 | `HF_TOKEN` | **secret** | read token; required because that repo is private |
 
 The dataset repo is private by necessity: the clips derive from
@@ -36,5 +36,5 @@ The pipeline that produces them is open source — run it on your own AMASS copy
 asimov-gmr run --amass <AMASS> --robot <asimov-1> --out ./out
 ```
 
-With no dataset configured the Space boots and reports that no releases were
+With no dataset configured the Space boots and reports that no corpus was
 found, which is the expected state for a fork.

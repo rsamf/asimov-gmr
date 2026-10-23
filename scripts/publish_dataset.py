@@ -1,10 +1,10 @@
-"""Upload a release's metadata and review videos to a PRIVATE HF dataset repo.
+"""Upload the corpus metadata and review videos to a PRIVATE HF dataset repo.
 
 This is what the clip explorer Space reads. It uploads only what the UI needs:
 the per-clip JSON caches and the review MP4s — never the retargeted pkls or the
 training npz.
 
-    publish_dataset.py --root <pipeline out dir> --release <name> --repo <owner>/<name>
+    publish_dataset.py --root <pipeline out dir> --repo <owner>/<name>
 
 The repo is created PRIVATE and must stay private: everything here derives from
 AMASS, whose license forbids redistribution. The script refuses to target a
@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 METADATA = ["manifest.json", "clip_metrics.json", "clip_difficulty.json",
-            "fallen_drop.json"]
+            "clip_locomotion.json"]
 
 
 def _link_or_copy(src, dst):
@@ -40,15 +40,15 @@ def _link_or_copy(src, dst):
         shutil.copy2(src, dst)
 
 
-def stage(root, release, staging, with_videos=True):
-    """Assemble the layout the explorer expects, under `staging`."""
+def stage(root, staging, with_videos=True):
+    """Mirror the corpus layout (retargeted/ + train/ + videos/) under `staging`."""
     import shutil
     src_ret = os.path.join(root, "retargeted")
     src_train = os.path.join(root, "train")
     src_vid = os.path.join(root, "videos")
-    dst_ret = os.path.join(staging, "asimov", "retargeted", f"tune_{release}")
-    dst_train = os.path.join(staging, "asimov", "motions_train", f"tune_{release}")
-    dst_vid = os.path.join(staging, "asimov", "review_videos", f"tune_{release}")
+    dst_ret = os.path.join(staging, "retargeted")
+    dst_train = os.path.join(staging, "train")
+    dst_vid = os.path.join(staging, "videos")
     os.makedirs(dst_ret, exist_ok=True)
     os.makedirs(dst_train, exist_ok=True)
 
@@ -60,6 +60,9 @@ def stage(root, release, staging, with_videos=True):
         p = os.path.join(src_train, name)
         if os.path.exists(p):
             shutil.copy2(p, os.path.join(dst_train, name))
+    p = os.path.join(root, "fallen_drop.json")
+    if os.path.exists(p):
+        shutil.copy2(p, os.path.join(staging, "fallen_drop.json"))
 
     n_vid = 0
     if with_videos and os.path.isdir(src_vid):
@@ -85,7 +88,6 @@ def stage(root, release, staging, with_videos=True):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True, help="pipeline --out directory")
-    ap.add_argument("--release", required=True, help="release name used in the dataset layout")
     ap.add_argument("--repo", required=True, help="<owner>/<name> dataset repo")
     ap.add_argument("--no-videos", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
@@ -109,9 +111,9 @@ def main():
                  f"--i-have-redistribution-rights if you have written permission.")
 
     with tempfile.TemporaryDirectory() as staging:
-        n = stage(a.root, a.release, staging, with_videos=not a.no_videos)
+        n = stage(a.root, staging, with_videos=not a.no_videos)
         total = sum(len(f) for _, _, f in os.walk(staging))
-        print(f"staged {total} files ({n} videos) for tune_{a.release}")
+        print(f"staged {total} files ({n} videos)")
         if a.dry_run:
             for dirpath, _, files in os.walk(staging):
                 for f in sorted(files)[:3]:
@@ -120,7 +122,7 @@ def main():
         api.create_repo(a.repo, repo_type="dataset", private=True, exist_ok=True)
         api.upload_folder(repo_id=a.repo, repo_type="dataset",
                           folder_path=staging,
-                          commit_message=f"publish tune_{a.release}")
+                          commit_message="publish corpus")
     print(f"uploaded -> https://huggingface.co/datasets/{a.repo}")
     return 0
 

@@ -192,7 +192,7 @@ def verify(runner, expected_path):
         print(f"\n{bad} value(s) differ. Most likely causes: a different AMASS "
               f"snapshot, a modified IK config, or curation lists out of sync.")
     else:
-        print("\nexact match — this run reproduces the published release.")
+        print("\nexact match — this run reproduces the corpus.")
     return bad == 0
 
 
@@ -209,7 +209,9 @@ def main(argv=None):
     r.add_argument("--robot", default=os.environ.get("ASIMOV_ROBOT_DIR"),
                    help="asimov-1 checkout (github.com/menloresearch/asimov-1); "
                         "omit if it sits next to this repo")
-    r.add_argument("--out", required=True, help="output directory")
+    r.add_argument("--out", default=os.environ.get("ROBOTICS_ROOT"),
+                   help="the corpus directory (default: $ROBOTICS_ROOT, which is "
+                        "also where the clip explorer looks)")
     r.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
     r.add_argument("--clips", default=os.path.join(CURATION, "clips.txt"),
                    help="source clip list to retarget (default: the reference set). "
@@ -234,6 +236,8 @@ def main(argv=None):
     if not a.amass:
         ap.error("--amass is required (or set ASIMOV_AMASS_DIR). Obtain AMASS "
                  "(SMPL+H G) from https://amass.is.tue.mpg.de/")
+    if not a.out:
+        ap.error("--out is required (or set ROBOTICS_ROOT)")
     a.amass = os.path.abspath(os.path.expanduser(a.amass))
     a.out = os.path.abspath(os.path.expanduser(a.out))
     os.makedirs(a.out, exist_ok=True)

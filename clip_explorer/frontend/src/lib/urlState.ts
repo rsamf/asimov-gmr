@@ -4,13 +4,12 @@ import { isNumericCol } from "./stats"
 import type { FilterValue } from "./filters"
 
 /**
- * Shareable views: ds / q / sort / f_<key> (facet) / r_<key> (range) / sel.
+ * Shareable views: q / sort / f_<key> (facet) / r_<key> (range) / sel.
  * Facet tokens are individually URI-encoded so a token containing "," (e.g.
  * an error-message status) survives the comma-joined list.
  */
 
 export interface UrlState {
-  dataset: string | null
   q: string
   sorting: SortingState | null // null = unspecified → server default
   filters: ColumnFiltersState
@@ -20,7 +19,6 @@ export interface UrlState {
 export function parseUrl(search: string): UrlState {
   const p = new URLSearchParams(search)
   const state: UrlState = {
-    dataset: p.get("ds"),
     q: p.get("q") ?? "",
     sorting: null,
     filters: [],
@@ -56,7 +54,6 @@ export function parseUrl(search: string): UrlState {
 }
 
 export interface AppUrlState {
-  dataset: string
   q: string
   sorting: SortingState
   filters: ColumnFiltersState
@@ -65,7 +62,6 @@ export interface AppUrlState {
 
 export function serializeUrl(state: AppUrlState, serverSort: SortSpec | null): string {
   const p = new URLSearchParams()
-  p.set("ds", state.dataset)
   if (state.q.trim()) p.set("q", state.q)
   const def =
     serverSort && state.sorting.length === 1
@@ -89,7 +85,7 @@ export function serializeUrl(state: AppUrlState, serverSort: SortSpec | null): s
 
 /**
  * Validate a parsed URL state against a loaded payload: drop filters/sorts
- * referencing columns this dataset doesn't have (or of the wrong kind), and
+ * referencing columns the corpus doesn't have (or of the wrong kind), and
  * fall back to the server sort when nothing valid remains.
  */
 export function applyToDataset(

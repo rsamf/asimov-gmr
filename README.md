@@ -57,7 +57,7 @@ uv run asimov-gmr run --amass <path_to_amass_clips> --out ./out --stage retarget
 
 The full stages in order:
 
-retarget → metrics → difficulty → compile → fallen → merge → recompile → (optional) videos
+retarget → metrics → difficulty → compile → fallen → merge → recompile → locomotion → (optional) videos
 
 | stage | produces |
 |---|---|
@@ -68,6 +68,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 | `fallen` | flags references that already trip the training env's fall check |
 | `merge` | unions the human reject list with the fallen list |
 | `recompile` | final training set, stamped with difficulty and train/test split |
+| `locomotion` | gait class per clip from its name + the motion-matching subset flag ([locomotion](locomotion)) |
 | `videos` | small MP4 per clip for the review UI |
 
 Then browse it:
@@ -77,16 +78,22 @@ cd clip_explorer/frontend && npm install && npm run build && cd ../..
 ROBOTICS_ROOT=./out uv run clip_explorer/app.py   # localhost:5001
 ```
 
+There is one corpus and no versions: `--out` is the corpus directory, and the
+explorer shows whatever is in it. To add clips, append them to
+`curation/clips.txt` and rerun with `--resume`; clips that already have a
+retargeted pkl are skipped. Set `ROBOTICS_ROOT` once and both tools use it.
+
 ## Reproducibility
 
 The curation decisions are in [curation](curation):
 
 | file | what it pins |
 |---|---|
-| `curation/clips.txt` | the exact source clips of the reference release |
+| `curation/clips.txt` | every source clip in the corpus |
 | `curation/rejects.json` | every manually rejected clip |
 | `curation/test_split.json` | the frozen 60/60/60 held-out test set |
 | `curation/expected.json` | the counts `--verify` checks against |
+| `curation/locomotion_subset.json` | the clips selected for motion-matching locomotion |
 
 Frozen thresholds (difficulty cutoffs, glitch detector, fall check, framerate
 corrections) live in code with the measurement that set them. The saturation
@@ -95,15 +102,18 @@ the 23 actuated joints (welded-neck description); the labels are unchanged. Re-r
 `--verify` and any drift means a different AMASS snapshot, a modified IK config,
 or an edited curation list.
 
-### The reference release
+### The corpus
 
 | | |
 |---|---|
-| source clips | 3,388 |
-| retargeted | 3,257 clean · 130 glitch · 1 timeout |
-| **training set** | **3,221 clips · 8.50 h · 30 fps** |
-| difficulty | 807 easy · 1,702 medium · 712 hard |
-| split | 3,041 train · 180 test (60/60/60) |
+| source clips | 4,179 |
+| retargeted | 4,039 clean · 136 glitch · 4 error |
+| **training set** | **4,003 clips · 10.20 h · 30 fps** |
+| difficulty | 900 easy · 2,361 medium · 742 hard |
+| split | 3,823 train · 180 test (60/60/60) |
+| locomotion subset | 1,120 clips · 2.54 h |
+
+These are the numbers `--verify` checks; they move whenever the corpus does.
 
 ---
 
@@ -162,7 +172,7 @@ training environment's fall condition.
 
 Every clip is `easy`/`medium`/`hard` — the **worst of five factors**: peak joint
 velocity, root linear speed, root angular speed, joint saturation, and maximum
-pelvis tilt. The cutoffs for each difficulty are frozen, and are established at p75 (for easy-medium) and p95 (for medium-hard). so labels stay comparable across releases.
+pelvis tilt. The cutoffs for each difficulty are frozen, and are established at p75 (for easy-medium) and p95 (for medium-hard). so labels stay comparable as the corpus grows.
 
 These cutoffs were also externally validated, and in a real training run, policy failure rate rose
 **7% → 20% → 52%** across easy → medium → hard.
@@ -183,7 +193,7 @@ review:
 
 A frozen, difficulty-balanced held-out set — 60 easy + 60 medium + 60 hard,
 spread across AMASS collections — so the two training regimes (easy+medium, or
-all three) evaluate on comparable data. Releases that drop a test clip leave a
+all three) evaluate on comparable data. A corpus that drops a test clip leaves a
 reported hole rather than silently topping it up.
 
 ### Clip explorer

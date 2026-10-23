@@ -16,7 +16,7 @@ import { DetailPane } from "@/components/DetailPane"
 import { FilterBar } from "@/components/FilterBar"
 import { ShortcutsHelp } from "@/components/ShortcutsHelp"
 import { TopBar } from "@/components/TopBar"
-import { useClipsData, useDatasets } from "@/hooks/useClipsData"
+import { useClipsData } from "@/hooks/useClipsData"
 import { useKeyboard } from "@/hooks/useKeyboard"
 import { videoUrl } from "@/lib/api"
 import { enrichmentOf } from "@/lib/enrichment"
@@ -76,9 +76,7 @@ function buildColumnDefs(data: ClipsResponse | null): ColumnDef<ClipRow, unknown
 
 export default function App() {
   const initialUrl = useRef<UrlState>(parseUrl(window.location.search))
-  const [dataset, setDataset] = useState(() => initialUrl.current.dataset ?? "v8")
-  const datasets = useDatasets()
-  const { data, loading, error } = useClipsData(dataset)
+  const { data, loading, error } = useClipsData()
 
   const [sorting, setSorting] = useState<SortingState>([])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
@@ -158,12 +156,12 @@ export default function App() {
     }
   }, [rows, selected])
 
-  // URL sync: replaceState while editing; pushState on dataset/preset switches
+  // URL sync: replaceState while editing; pushState on preset switches
   useEffect(() => {
     if (!data) return
     const t = setTimeout(() => {
       const url = serializeUrl(
-        { dataset, q: globalFilter, sorting, filters: columnFilters, sel: selected },
+        { q: globalFilter, sorting, filters: columnFilters, sel: selected },
         data.sort,
       )
       if (url !== window.location.search) {
@@ -173,13 +171,12 @@ export default function App() {
       pushNext.current = false
     }, 250)
     return () => clearTimeout(t)
-  }, [data, dataset, sorting, columnFilters, globalFilter, selected])
+  }, [data, sorting, columnFilters, globalFilter, selected])
 
   useEffect(() => {
     const onPop = () => {
       const parsed = parseUrl(window.location.search)
-      const ds = parsed.dataset ?? "v8"
-      if (ds === dataset && respRef.current) {
+      if (respRef.current) {
         const applied = applyToDataset(parsed, respRef.current)
         setSorting(applied.sorting)
         setColumnFilters(applied.filters)
@@ -187,12 +184,11 @@ export default function App() {
         setSelected(applied.sel)
       } else {
         pendingUrl.current = parsed
-        setDataset(ds)
       }
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
-  }, [dataset])
+  }, [])
 
   useEffect(() => {
     localStorage.setItem(VISIBILITY_KEY, JSON.stringify(columnVisibility))
@@ -230,13 +226,13 @@ export default function App() {
         },
         onOpen: () => {
           if (selectedClip?.has_video) {
-            window.open(videoUrl(dataset, selectedClip.video), "_blank")
+            window.open(videoUrl(selectedClip.video), "_blank")
           }
         },
         onFocusSearch: () => searchRef.current?.focus(),
         onHelp: () => setHelpOpen((o) => !o),
       }),
-      [table, selected, selectedClip, dataset],
+      [table, selected, selectedClip],
     ),
   )
 
@@ -247,19 +243,10 @@ export default function App() {
     setGlobalFilter("")
   }
 
-  const switchDataset = (name: string) => {
-    if (name === dataset) return
-    pushNext.current = true
-    setDataset(name)
-  }
-
   return (
     <TooltipProvider delayDuration={350}>
       <div className="flex h-screen flex-col">
         <TopBar
-          datasets={datasets}
-          dataset={dataset}
-          onDatasetChange={switchDataset}
           onApplyPreset={applyPreset}
           table={table}
           onShowHelp={() => setHelpOpen(true)}
@@ -280,13 +267,13 @@ export default function App() {
             )}
             {error ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-                <span className="text-fail">failed to load {dataset}</span>
+                <span className="text-fail">failed to load the corpus</span>
                 <span className="font-mono text-xs">{error}</span>
                 <span>is the Flask app running on :5001?</span>
               </div>
             ) : loading ? (
               <div className="flex flex-1 items-center justify-center font-mono text-xs text-muted-foreground">
-                loading {dataset}…
+                loading the corpus…
               </div>
             ) : (
               <ClipTable
@@ -298,7 +285,7 @@ export default function App() {
             )}
           </main>
           <aside className="flex w-[400px] shrink-0 flex-col border-l border-border bg-card/50">
-            {data && <DetailPane clip={selectedClip} resp={data} dataset={dataset} />}
+            {data && <DetailPane clip={selectedClip} resp={data} />}
           </aside>
         </div>
         <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />

@@ -6,11 +6,11 @@ app itself is open source; the clips are not.
 
 Enable by setting, in the Space's variables/secrets:
 
-    HF_DATASET_REPO=<owner>/<name>     # dataset repo holding a release
+    HF_DATASET_REPO=<owner>/<name>     # dataset repo holding the corpus
     HF_TOKEN=<read token>              # required if that repo is private
 
-Metadata (a few MB of JSON) is downloaded once at startup. Videos are ~1.4 GB
-per release, so they are fetched lazily per request and cached on the Space's
+Metadata (a few MB of JSON) is downloaded once at startup. Videos are a few
+GB, so they are fetched lazily per request and cached on the Space's
 local disk — downloading them all at boot would blow the cold-start budget.
 """
 import os
@@ -32,11 +32,11 @@ def enabled():
 
 
 def bootstrap():
-    """Download the release metadata and return a local data root.
+    """Download the corpus metadata and return a local data root.
 
     The returned directory has the same shape the app expects locally
-    (`asimov/retargeted/tune_*`, `asimov/motions_train/tune_*`, ...), so nothing
-    downstream needs to know where it came from.
+    (retargeted/, train/, videos/), so nothing downstream needs to know where
+    it came from.
     """
     global _root
     if _root or not REPO_ID:

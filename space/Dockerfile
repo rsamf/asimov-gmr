@@ -2,8 +2,8 @@
 #
 # The app is public; the clips are not. At runtime it reads a PRIVATE dataset
 # repo (HF_DATASET_REPO + HF_TOKEN) because AMASS-derived motion cannot be
-# redistributed. With neither set the Space still boots and simply shows no
-# releases.
+# redistributed. With neither set the Space still boots and simply shows an
+# empty corpus.
 #
 # Built by .github/workflows/deploy-space.yml, which compiles the frontend and
 # uploads this directory plus the app sources.
