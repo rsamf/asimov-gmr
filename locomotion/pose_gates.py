@@ -18,6 +18,11 @@ changing a threshold).
 Thresholds were set from the 1,120-clip locomotion selection of 2026-10-22
 (percentiles quoted in GATES are over those clips); every gate was checked
 on rendered frames of the clips it flags and of the nearest clips it spares.
+
+The same pass records the root trajectory in the heading frame (forward /
+backward / lateral travel shares, path, displacement, net yaw), which
+classify_locomotion.py uses to classify the code-named collections (CMU,
+BMLmovi, MPI_HDM05) kinematically, under the stricter STRICT_LIMITS.
 """
 import argparse
 import glob
@@ -37,7 +42,7 @@ if REPO not in sys.path:
 from retargeting.utils.clip_names import amass_clip_name  # noqa: E402
 from retargeting.utils.model import check_dof_width  # noqa: E402
 
-GATES_VERSION = "2026-10-22.1"
+GATES_VERSION = "2026-10-22.2"
 
 # Features are in metres / degrees / fractions of frames, all expressed so
 # that "bigger = worse" except hand_head_m. Heading frame = pelvis x-axis
@@ -53,7 +58,40 @@ FEATURES = {
     "pelvis_dip_m": "pelvis height, clip median minus clip minimum (m)",
     "wrist_lat_m": "largest wrist lateral offset from the pelvis (m)",
     "wrist_fwd_m": "largest wrist forward reach from the pelvis (m)",
+    # root trajectory, for the kinematic classification of code-named clips
+    # (classify_locomotion.py) and the --qa cross-check of named ones
+    "fwd": "share of travel (frames moving > 0.15 m/s) that is forward in the heading frame",
+    "back": "share of travel that is backward",
+    "lat": "share of travel that is lateral",
+    "moving_frac": "share of frames with root speed > 0.15 m/s",
+    "peak_v": "largest root speed (m/s)",
+    "path_m": "root path length on the ground (m)",
+    "disp_m": "net root displacement on the ground (m)",
+    "net_yaw_deg": "unwrapped heading change, first to last frame (deg)",
 }
+
+# Stricter limits for clips picked KINEMATICALLY (code-named collections,
+# where no title vouches for the motion): each sits at about the p95-p99 of
+# the name-selected walking clips, so a kinematic pick must look like the
+# cleanest named walks. Checked on render 2026-10-22: the clips these drop
+# had an arm raised or held out, or a high-knee march (CMU 105_33, foot
+# lift 0.26 m), that the ordinary gates let through.
+STRICT_LIMITS = {
+    "foot_lift_m": 0.20, "arm_raised_frac": 0.01, "wrist_lat_m": 0.45,
+    "wrist_fwd_m": 0.30, "tilt_deg": 20.0, "pelvis_dip_m": 0.06,
+    "elbow_bent_frac": 0.05,
+}
+STRICT_HAND_HEAD_MIN_M = 0.35
+
+
+def strict_violations(feat):
+    """Why a feature dict fails the kinematic-pick limits ([] = passes)."""
+    out = [f"{k} {feat[k]:g} > {lim:g}" for k, lim in STRICT_LIMITS.items()
+           if feat.get(k) is not None and feat[k] > lim]
+    hh = feat.get("hand_head_m")
+    if hh is not None and hh < STRICT_HAND_HEAD_MIN_M:
+        out.append(f"hand_head_m {hh:g} < {STRICT_HAND_HEAD_MIN_M:g}")
+    return out
 
 # (gate, feature, op, threshold, provenance)
 GATES = [
@@ -117,7 +155,7 @@ def _init_worker():
         elbows=[jq("left_elbow_joint"), jq("right_elbow_joint")])
 
 
-def pose_features(root_pos, root_rot_xyzw, dof_pos):
+def pose_features(root_pos, root_rot_xyzw, dof_pos, fps=30.0):
     """Feature dict for one clip from its pkl arrays (FK per frame)."""
     if not _G:
         _init_worker()
@@ -149,6 +187,22 @@ def pose_features(root_pos, root_rot_xyzw, dof_pos):
     hand_head = np.minimum(np.linalg.norm(X[:, B["lwr"]] - head, axis=1),
                            np.linalg.norm(X[:, B["rwr"]] - head, axis=1))
     foot_lift = max(np.ptp(X[:, B["lft"], 2]), np.ptp(X[:, B["rft"], 2]))
+    # root trajectory in the heading frame
+    p2 = rp[:, :2]
+    v = np.gradient(p2, axis=0) * fps if n > 1 else np.zeros_like(p2)
+    fw2 = fx[:, :2]
+    lt2 = np.stack([-fw2[:, 1], fw2[:, 0]], 1)
+    v_f, v_l = (v * fw2).sum(1), (v * lt2).sum(1)
+    speed = np.linalg.norm(v, axis=1)
+    moving = speed > 0.15
+    if moving.sum() < 3:
+        fwd = back = lat = 0.0
+    else:
+        tot = np.abs(v_f[moving]).sum() + np.abs(v_l[moving]).sum()
+        fwd = float(np.clip(v_f[moving], 0, None).sum() / tot)
+        back = float(np.clip(-v_f[moving], 0, None).sum() / tot)
+        lat = float(np.abs(v_l[moving]).sum() / tot)
+    yaw = np.unwrap(np.arctan2(fx[:, 1], fx[:, 0]))
     return {
         "wrist_up_m": round(float(wrist_up.max()), 3),
         "arm_raised_frac": round(float((wrist_up > -0.10).mean()), 3),
@@ -160,6 +214,12 @@ def pose_features(root_pos, root_rot_xyzw, dof_pos):
         "pelvis_dip_m": round(float(np.median(pel[:, 2]) - pel[:, 2].min()), 3),
         "wrist_lat_m": round(float(np.maximum(np.abs(lw[:, 1]), np.abs(rw[:, 1])).max()), 3),
         "wrist_fwd_m": round(float(np.maximum(lw[:, 0], rw[:, 0]).max()), 3),
+        "fwd": round(fwd, 3), "back": round(back, 3), "lat": round(lat, 3),
+        "moving_frac": round(float(moving.mean()), 3),
+        "peak_v": round(float(speed.max()), 3),
+        "path_m": round(float(np.linalg.norm(np.diff(p2, axis=0), axis=1).sum()), 3),
+        "disp_m": round(float(np.linalg.norm(p2[-1] - p2[0])), 3),
+        "net_yaw_deg": round(float(np.degrees(abs(yaw[-1] - yaw[0]))), 1),
     }
 
 
@@ -179,7 +239,7 @@ def compute_one(args):
         if not _G:
             _init_worker()
         check_dof_width(_G["m"], D["dof_pos"].shape[1], name)
-        f = pose_features(D["root_pos"], D["root_rot"], D["dof_pos"])
+        f = pose_features(D["root_pos"], D["root_rot"], D["dof_pos"], float(D.get("fps", 30.0)))
         f["gates"] = gates_for(f)
         return name, f
     except Exception as e:   # one bad pkl must not kill the batch

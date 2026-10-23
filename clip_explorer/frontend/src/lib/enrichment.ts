@@ -56,6 +56,7 @@ export const ENRICHMENT: Record<string, Enrichment> = {
   tilt: { unit: "°", group: "dynamics", histogram: true, width: 58 },
   difficulty: { group: "dynamics", semantic: "difficulty", width: 86 },
   loco: { group: "locomotion", align: "left", width: 90 },
+  loco_src: { group: "locomotion", align: "left", width: 84 },
   loco_set: { group: "locomotion", width: 70 },
   pose: { group: "pose", align: "left", width: 96 },
   hand_z: { unit: "cm", group: "pose", histogram: true, width: 66 },

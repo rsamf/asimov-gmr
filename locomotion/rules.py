@@ -24,7 +24,7 @@ every output so a frozen subset records which rules produced it.
 """
 import re
 
-RULES_VERSION = "2026-10-22.1"
+RULES_VERSION = "2026-10-22.2"
 
 CLASSES = ("walk_fwd", "walk_back", "strafe", "turn", "walk_turn", "idle",
            "run", "other", "unknown")
@@ -35,8 +35,12 @@ SELECTABLE = frozenset({"walk_fwd", "walk_back", "strafe", "turn", "walk_turn", 
 # distribution counts it where it helps most.
 PRIORITY = ("strafe", "walk_back", "turn", "walk_turn", "walk_fwd", "idle")
 
-# Titles in these collections are codes, not descriptions.
-NONDESCRIPTIVE_DATASETS = frozenset({"CMU", "BMLmovi", "MPI_HDM05", "EKUT", "HUMAN4D"})
+# Titles in these collections are codes, not descriptions; their clips are
+# classified kinematically instead (classify_locomotion.py reads the root
+# trajectory from clip_pose.json). EKUT and HUMAN4D were listed here until
+# 2026-10-22: EKUT titles are trial codes with a readable prefix and HUMAN4D
+# titles are plain action names, so both go through the rules now.
+NONDESCRIPTIVE_DATASETS = frozenset({"CMU", "BMLmovi", "MPI_HDM05"})
 
 # ---- tag rules (any match blocks selection) --------------------------------
 # Order does not matter; every matching tag is recorded.
@@ -55,7 +59,7 @@ TAG_RULES = [
                r"cresent|crescent|roundhouse|spin|"
                r"ready|stance|taunt|advance|retreat|karate|boxing|kendo|wushu|"
                r"capoera|fight|sword|throw|toss|catch|handball|tennis|soccer|golf"),
-    ("crouch", r"crouch|kneel|squat|crawl|lie\b|lying"),
+    ("crouch", r"crouch|kneel|squat|crawl|lie\b|lying|laying|sitting|\bsit\b|bending"),
     ("dance", r"dance|waltz|chacha|devish|twistdance|xinjiang"),
     ("carry", r"carry|with box|lift|pick ?up|put down|pizzadelivery|castbox"),
     ("gesture", r"wave|wipe|wash|shower|dry|stir|pour|mix|drink|guitar|violin|"
@@ -64,7 +68,7 @@ TAG_RULES = [
                 # Eyes_Japan "turn-01-call", "walk-29-look down", "audience-02-
                 # standing set": phone to the ear, head turned, arms waving —
                 # seen on render 2026-10-22 (they also trip the pose gates)
-                r"look (at|around|up|down)|audience|\bcall\b"),
+                r"look (at|around|up|down)|audience|\bcall\b|talking|whisper"),
 ]
 
 # BioMotionLab_NTroje captured its walks stepping IN PLACE: measured from the
@@ -74,7 +78,10 @@ TAG_RULES = [
 # path). Tagged `in_place` at dataset level, circle walks exempted.
 # (Transitions_mocap was suspected too — tiny net displacement — but its
 # walks loop 1.3-1.9 m out and back, so they are genuine locomotion.)
-IN_PLACE_DATASETS = frozenset({"BioMotionLab_NTroje"})
+# TCD_handMocap's two Walking02 clips step in place as well: 0.02 / 0.05 m net
+# displacement with 85-94 % of the travel lateral sway (trajectory QA,
+# 2026-10-22).
+IN_PLACE_DATASETS = frozenset({"BioMotionLab_NTroje", "TCD_handMocap"})
 
 # ---- class rules ------------------------------------------------------------
 # Each entry: (class, regex). A title can hit several; PRIORITY resolves.
@@ -141,6 +148,20 @@ def _dataset_guards(dataset, title):
         # 1.5 m displacement). Rename for the rules so they land in walk_turn.
         if re.match(r"^(turn (left|right)|(left|right)turn)", t):
             t = "walk " + t
+    if dataset == "EKUT":
+        # Trial codes with a readable prefix (349 clips): WSTR = walking
+        # straight (verified on render 2026-10-22); Push* = push-recovery
+        # perturbation trials — they look like walking on render, which is
+        # exactly why the name must decide; WSU*/WSD* (stairs up/down),
+        # SLP* (slope), BEAM, SS*D* are the terrain series. MTR is unknown.
+        if re.match(r"^wstr", t):
+            return "walk straight", None, tags
+        if re.match(r"^push", t):
+            tags.append("perturb")
+            return "", "other", tags
+        if re.match(r"^(ws[ud]|slp|beam|ss\d)", t):
+            tags.append("uneven")
+        return "", "other", tags
     if dataset == "Eyes_Japan_Dataset":
         # "walk-05-backward-aita": strip the leading category and trailing
         # subject so the rules see "backward"; the category itself still

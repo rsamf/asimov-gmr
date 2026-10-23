@@ -13,19 +13,27 @@ checks that drop a clip whose body pose is wrong for locomotion even though
 its name says "walk" — a T-pose calibration bookend, a hand above the
 shoulder, a fighting guard held through a side step.
 
+Code-named collections (CMU, BMLmovi, MPI_HDM05) have no title to read, so
+their clips are classified **kinematically** from the retargeted root
+trajectory and held to stricter pose limits (`src = kinematic` in the
+explorer).
+
 ```
 uv run locomotion/pose_gates.py <corpus>/retargeted [--regate]
 uv run locomotion/classify_locomotion.py <corpus>/retargeted [--freeze]
 uv run locomotion/classify_locomotion.py <corpus>/retargeted --qa
-uv run locomotion/classify_locomotion.py --amass <AMASS_DIR> [--out <list.txt>]
+uv run locomotion/classify_locomotion.py --amass <AMASS_DIR> [--kinematic] [--out <list.txt>]
 ```
 
 `asimov-gmr run` executes the first two as its `pose` and `locomotion`
 stages, after `recompile`. `--freeze` regenerates `curation/locomotion_subset.json`, the
 file downstream consumers read; run it after any change to the corpus or
 the reject list. `--amass` lists locomotion-class clips in a raw AMASS copy
-that are not yet in `curation/clips.txt`; append them there and rerun the
-pipeline with `--resume` to add them to the corpus.
+that are not yet in `curation/clips.txt`; `--amass --kinematic` does the
+same for the code-named collections from the SMPL root trajectory alone
+(339 clips found 2026-10-22; expect the pose gates to drop a good share
+once retargeted). Append them to `clips.txt` and rerun the pipeline with
+`--resume` to add them to the corpus.
 
 ## Taxonomy (`rules.py`)
 
@@ -41,7 +49,7 @@ One class per clip, from the title after the second `__`:
 | `idle` | standing | yes |
 | `run` | running / jogging / trotting (classified, never selected) | no |
 | `other` | a descriptive title that is not locomotion | no |
-| `unknown` | code-style titles: CMU, BMLmovi, MPI_HDM05, EKUT, HUMAN4D | no |
+| `unknown` | code-style titles (CMU, BMLmovi, MPI_HDM05) that the trajectory could not classify either | no |
 
 Tags block selection whatever the class: `run`, `prop` (box, bag, table,
 handrail, support), `perturb` (push recovery, displacement), `uneven` (gap,
@@ -74,10 +82,46 @@ Dataset-specific corrections, each with the measurement that set it, live in
   BMLhandball `left`/`right` are throw directions.
 - Eyes_Japan `walk-NN-<variant>-<subject>` and `turn-NN-<variant>` keep their
   category; `turn-05-turn` clips spin in place repeatedly (11 m of pelvis
-  path, 1100–6500° of yaw).
+  path, 1100–6500° of yaw). `call`, `look at/around/up/down` and `audience`
+  variants are gestures (phone to the ear, waving).
+- EKUT titles are trial codes with a readable prefix: `WSTR` = walking
+  straight (verified on render), `Push*` = push-recovery trials that look
+  like walking on render — which is why the name must decide — and
+  `WSU*/WSD*/SLP*/BEAM/SS*` are the terrain series.
+- HUMAN4D titles are plain action names (`TalkingWalking`, `Running`,
+  `SittingStanding`); none is clean walking.
+- TCD_handMocap's two walks step in place (0.02–0.05 m net displacement,
+  85–94 % lateral sway); tagged `in_place` like NTroje.
 
 `RULES_VERSION` is bumped whenever the tables change and is written into
 every output.
+
+## Kinematic classification (code-named collections)
+
+CMU, BMLmovi and MPI_HDM05 name their clips by subject and trial number,
+and between them hold a third of the corpus. For those, the class comes
+from the retargeted root trajectory in the heading frame, recorded by
+`pose_gates.py` in the same FK pass as the pose features:
+
+- it must be *walking*: root moving (> 0.15 m/s) in at least half the
+  frames, peak speed ≤ 2 m/s (named walks peak 0.86 m/s median, 1.33 at
+  p90; runs are above 2), path ≥ 1 m;
+- the direction with the dominant share of travel names the class:
+  forward ≥ 0.7 → `walk_fwd` (or `walk_turn` with ≥ 60° of net heading
+  change), backward ≥ 0.6 → `walk_back`, lateral ≥ 0.5 → `strafe`; ≥ 90°
+  of yaw within 0.3 m of displacement and under 1 m of path → `turn`.
+  The shares are the named classes' medians (0.83 / 0.84 / 0.61) minus a
+  margin.
+
+Nothing vouches for what the rest of the body is doing, so a kinematic
+pick must also sit within `STRICT_LIMITS` (about the p95–p99 of the
+named walks: foot lift ≤ 0.20 m, no frame with an arm at shoulder height
+beyond 1 %, wrist reach ≤ 0.30 m forward / 0.45 m lateral, tilt ≤ 20°,
+pelvis dip ≤ 0.06 m, elbow flexed > 60° in ≤ 5 % of frames, hands ≥ 0.35 m
+from the head). On render (18 picks, 2026-10-22) the ordinary gates let
+through a high-knee march and arm gestures that these limits catch; the
+clips they pass are plain walking. The explorer's "Kinematic picks" preset
+lists them with `loco src = kinematic` for review.
 
 ## Selection
 
@@ -86,7 +130,8 @@ not in `curation/rejects.json` (checked directly with whitespace-normalized
 names, so a rejection made after the last compile still wins), it is in the
 compiled training set (`train/compile_summary.json`, so glitch / fallen /
 short / error clips are out), its airborne fraction from
-`clip_metrics.json` is ≤ 5 %, and it trips no pose gate. The reason for a
+`clip_metrics.json` is ≤ 5 %, it trips no pose gate, and — for a kinematic
+pick — it is within the strict limits. The reason for a
 non-selection is stored per clip (`why`) and shown in the explorer's detail
 pane.
 
@@ -128,32 +173,40 @@ whole clips, and this is where it costs.
 - `<corpus>/retargeted/clip_locomotion.json` — joined by the explorer:
   `{clip_name: {loco, tags, selected, why, rules_version, duration_s}}`.
 - `curation/locomotion_subset.json` — the selection by class, with counts,
-  thresholds and the rules version. Consumers resolve each name to
-  `<corpus>/train/<name>.npz`.
+  thresholds, the rules / gates versions, and `kinematic_clips` (the picks
+  that came from the trajectory rather than a name). Consumers resolve each
+  name to `<corpus>/train/<name>.npz`.
 
-## Current corpus (rules 2026-10-22.1, gates 2026-10-22.1)
+## Current corpus (rules 2026-10-22.2, gates 2026-10-22.2)
 
-| class | in corpus | selected | time |
-|---|---|---|---|
-| walk_fwd | 460 | 371 | 37.3 min |
-| walk_turn | 590 | 576 | 71.2 min |
-| walk_back | 96 | 83 | 7.7 min |
-| turn | 29 | 3 | 0.3 min |
-| strafe | 12 | 5 | 0.4 min |
-| idle | 12 | 3 | 0.2 min |
-| run | 174 | 0 | |
-| other | 1,145 | 0 | |
-| unknown | 1,661 | 0 | |
-| **total** | **4,179** | **1,041** | **117 min** |
+| class | in corpus | selected | of which kinematic | time |
+|---|---|---|---|---|
+| walk_fwd | 919 | 599 | 214 | 68.7 min |
+| walk_turn | 778 | 675 | 99 | 102.6 min |
+| walk_back | 119 | 90 | 7 | 9.0 min |
+| strafe | 179 | 78 | 73 | 13.9 min |
+| turn | 43 | 4 | 1 | 0.3 min |
+| idle | 12 | 3 | 0 | 0.2 min |
+| run | 174 | 0 | | |
+| other | 1,194 | 0 | | |
+| unknown | 1,100 | 0 | | |
+| **total** | **4,518** | **1,449** | **394** | **195 min** |
 
 Forward walking and walking turns dominate because that is what AMASS
-names. Strafing and turning in place are scarce by name — only ACCAD side
-steps and Transitions `walksideways` carry a strafe word, and true
-turn-in-place is ACCAD "Turn around", Eyes_Japan `turn-*` and Transitions
-`turntwist` — and the pose gates hit exactly those collections (T-pose
-bookends, fighting guards), so both classes are nearly empty. No keyword
-rule can grow them; a kinematic pass over the code-named collections (CMU,
-BMLmovi) is the only route.
+names. Strafing is scarce by name — only ACCAD side steps and Transitions
+`walksideways` carry a strafe word, and the pose gates hit exactly those
+(fighting guards, T-pose bookends) — so nearly all of the strafe class is
+kinematic: BMLmovi's slow side-steps. Turning in place stays nearly empty:
+by name it is ACCAD "Turn around", Eyes_Japan `turn-*` and Transitions
+`turntwist` (guards, gestures, bookends), and a turn on the spot is too
+easy to mistake for standing in the trajectory, so the kinematic rule is
+kept strict and the raw AMASS scan does not look for it.
+
+The 339 kinematic candidates added on 2026-10-22 landed as 157 selected,
+77 pose-gated, 20 outside the strict limits, 34 airborne (float > 5 %),
+49 unclassifiable once retargeted, 2 glitch / short — the raw root
+trajectory over-reaches by about half, which is the expected cost of
+scanning without a body model.
 
 Most KIT slow walks label `hard` under the frozen difficulty cutoffs, driven
 by joint saturation on straight-legged gait. That is the metric's known

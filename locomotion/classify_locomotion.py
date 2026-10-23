@@ -12,6 +12,9 @@ Three modes:
       airborne fraction is at most FLOAT_MAX_PCT, and it trips no pose gate
       (pose_gates.py: T-pose bookends, hands raised, fists up, hand to head,
       knee-to-chest steps, leaning, squatting — read from clip_pose.json).
+      Code-named collections (CMU, BMLmovi, MPI_HDM05) get their class from
+      the root trajectory in clip_pose.json instead of the title
+      (src = "kinematic") and must also pass pose_gates.STRICT_LIMITS.
       --freeze also writes curation/locomotion_subset.json — the list of
       selected clip names by class that downstream consumers read.
 
@@ -21,11 +24,15 @@ Three modes:
       net yaw) and list per-class outliers. Writes nothing; the trajectory is
       never an input to the labels.
 
-  classify_locomotion.py --amass <AMASS_DIR> [--out curation/locomotion_candidates.txt]
+  classify_locomotion.py --amass <AMASS_DIR> [--kinematic] [--out <list.txt>]
       Run the same rules over a raw AMASS tree and list the selectable-class,
       tag-free clips that are in neither curation/clips.txt nor
-      curation/rejects.json — i.e. locomotion that was never retargeted. Feed
-      the list to `asimov-gmr run --clips <file>` to recover it.
+      curation/rejects.json — i.e. locomotion that was never retargeted.
+      --kinematic instead scans the code-named collections by their SMPL root
+      trajectory (walking-speed travel with a dominant direction) and lists
+      the walk-like clips; the pose gates sort them out once retargeted.
+      Append the list to curation/clips.txt and rerun the pipeline with
+      --resume.
 
 The taxonomy and rule table live in rules.py.
 """
@@ -45,9 +52,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
-from rules import (RULES_VERSION, SELECTABLE, CLASSES,  # noqa: E402
-                   classify_title, classify_clip_name)
-from pose_gates import GATES_VERSION, gate_text  # noqa: E402
+from rules import (RULES_VERSION, SELECTABLE, CLASSES, NONDESCRIPTIVE_DATASETS,  # noqa: E402
+                   classify_title, classify_clip_name, split_clip_name)
+from pose_gates import (GATES_VERSION, STRICT_LIMITS, STRICT_HAND_HEAD_MIN_M,  # noqa: E402
+                        gate_text, strict_violations)
 from retargeting.utils.clip_names import amass_clip_name  # noqa: E402
 
 CURATION = os.path.join(REPO, "curation")
@@ -55,6 +63,42 @@ FLOAT_MAX_PCT = 5.0     # clip_metrics float_pct above this = jump or grounding 
 # the batch retargeter never touches these (its EXCLUDE_SUBSTR); mirror them so
 # the candidate list only names clips a pipeline run would actually accept
 BATCH_EXCLUDE_SUBSTR = ("treadmill", "crawl", "_lie", "upstairs", "downstairs", "stagei")
+
+# Kinematic class for code-named clips, from the root trajectory in the
+# heading frame (pose_gates.py). Walking-speed travel with one dominant
+# direction; running is cut by peak speed (named walks peak 0.86 m/s median,
+# 1.33 p90; runs > 2). Shares are the class medians of the named corpus
+# (walk_fwd fwd 0.83, walk_back back 0.84, strafe lat 0.61) minus a margin.
+# turn = a large heading change on the spot. Checked on render 2026-10-22
+# over 18 picks; the misses were arm gestures, which STRICT_LIMITS catch.
+KIN_MIN_MOVING_FRAC = 0.5
+KIN_MAX_PEAK_V = 2.0        # m/s
+KIN_MIN_PATH_M = 1.0
+KIN_FWD_SHARE = 0.7
+KIN_BACK_SHARE = 0.6
+KIN_LAT_SHARE = 0.5
+KIN_TURN_YAW_DEG = 60.0     # walk_fwd -> walk_turn above this heading change
+KIN_INPLACE_YAW_DEG = 90.0  # turn: this much yaw within KIN_INPLACE_DISP_M
+KIN_INPLACE_DISP_M = 0.3
+
+
+def kinematic_class(f):
+    """Locomotion class from a clip_pose.json feature dict, or None."""
+    if f is None or f.get("path_m") is None:
+        return None
+    if (f["net_yaw_deg"] >= KIN_INPLACE_YAW_DEG and f["disp_m"] < KIN_INPLACE_DISP_M
+            and f["path_m"] < KIN_MIN_PATH_M):
+        return "turn"
+    if (f["moving_frac"] < KIN_MIN_MOVING_FRAC or f["peak_v"] > KIN_MAX_PEAK_V
+            or f["path_m"] < KIN_MIN_PATH_M):
+        return None
+    if f["fwd"] >= KIN_FWD_SHARE:
+        return "walk_turn" if f["net_yaw_deg"] >= KIN_TURN_YAW_DEG else "walk_fwd"
+    if f["back"] >= KIN_BACK_SHARE:
+        return "walk_back"
+    if f["lat"] >= KIN_LAT_SHARE:
+        return "strafe"
+    return None
 
 
 # ---- corpus classification --------------------------------------------------
@@ -108,12 +152,12 @@ def _float_pct(retargeted):
     return {k: v.get("float_pct") for k, v in json.load(open(p)).items()}
 
 
-def _pose_gates(retargeted):
-    """{clip_name: [gate, ...]} from pose_gates.py's cache; {} if it never ran."""
+def _pose(retargeted):
+    """{clip_name: features} from pose_gates.py's cache; {} if it never ran."""
     p = os.path.join(retargeted, "clip_pose.json")
     if not os.path.exists(p):
         return {}
-    return {k: v.get("gates") or [] for k, v in json.load(open(p)).items()}
+    return {k: v for k, v in json.load(open(p)).items() if "error" not in v}
 
 
 def classify_corpus(retargeted, train=None, rejects=None):
@@ -121,14 +165,20 @@ def classify_corpus(retargeted, train=None, rejects=None):
     names = _manifest_names(retargeted)
     kept = _kept_set(train)
     floats = _float_pct(retargeted)
-    poses = _pose_gates(retargeted)
+    poses = _pose(retargeted)
     if not poses:
-        print("WARNING: no clip_pose.json — pose gates not applied "
-              "(run locomotion/pose_gates.py)", file=sys.stderr)
+        print("WARNING: no clip_pose.json — pose gates not applied, code-named "
+              "clips stay unknown (run locomotion/pose_gates.py)", file=sys.stderr)
     rej = load_rejects(rejects)
     out = {}
     for name, row in names.items():
         cls, tags = classify_clip_name(name)
+        src = "name"
+        pf = poses.get(name)
+        if cls == "unknown" and pf is not None:
+            kc = kinematic_class(pf)
+            if kc:
+                cls, src = kc, "kinematic"
         why = None
         if cls not in SELECTABLE:
             why = cls if cls in ("run", "unknown") else "not locomotion"
@@ -142,9 +192,11 @@ def classify_corpus(retargeted, train=None, rejects=None):
             why = "retarget " + str(row.get("status"))
         elif floats.get(name) is not None and floats[name] > FLOAT_MAX_PCT:
             why = f"float {floats[name]:.1f}% > {FLOAT_MAX_PCT:g}%"
-        elif poses.get(name):
-            why = "pose: " + ",".join(poses[name])
-        out[name] = {"loco": cls, "tags": tags, "selected": why is None,
+        elif pf is not None and pf.get("gates"):
+            why = "pose: " + ",".join(pf["gates"])
+        elif src == "kinematic" and strict_violations(pf):
+            why = "pose(strict): " + "; ".join(strict_violations(pf))
+        out[name] = {"loco": cls, "src": src, "tags": tags, "selected": why is None,
                      "why": why or "", "rules_version": RULES_VERSION,
                      "duration_s": row.get("duration_s")}
     return out
@@ -169,13 +221,14 @@ def summarize(data):
 
 def print_summary(data):
     census, sel = summarize(data)
-    print(f"\n{'class':10} {'all':>6} {'selected':>9} {'sel hours':>10}")
+    kin = Counter(v["loco"] for v in data.values() if v["selected"] and v["src"] == "kinematic")
+    print(f"\n{'class':10} {'all':>6} {'selected':>9} {'sel hours':>10} {'kinematic':>10}")
     for cls in CLASSES:
         n, s = sel.get(cls, (0, 0.0))
-        print(f"{cls:10} {census.get(cls, 0):6d} {n:9d} {s / 3600:10.2f}")
+        print(f"{cls:10} {census.get(cls, 0):6d} {n:9d} {s / 3600:10.2f} {kin.get(cls, 0):10d}")
     tot_n = sum(n for n, _ in sel.values())
     tot_s = sum(s for _, s in sel.values())
-    print(f"{'total':10} {sum(census.values()):6d} {tot_n:9d} {tot_s / 3600:10.2f}")
+    print(f"{'total':10} {sum(census.values()):6d} {tot_n:9d} {tot_s / 3600:10.2f} {sum(kin.values()):10d}")
 
 
 def freeze(data, path=os.path.join(CURATION, "locomotion_subset.json")):
@@ -192,54 +245,29 @@ def freeze(data, path=os.path.join(CURATION, "locomotion_subset.json")):
             "classes": sorted(SELECTABLE),
             "requires": ["no blocking tag", "not in curation/rejects.json",
                          "in compiled training set", f"float_pct <= {FLOAT_MAX_PCT:g}",
-                         "no pose gate (locomotion/pose_gates.py)"],
+                         "no pose gate (locomotion/pose_gates.py)",
+                         "kinematic picks: within pose_gates.STRICT_LIMITS"],
             "pose_gates": gate_text(),
+            "strict_limits": dict(STRICT_LIMITS, hand_head_m_min=STRICT_HAND_HEAD_MIN_M),
+            "kinematic": {"datasets": sorted(NONDESCRIPTIVE_DATASETS),
+                          "min_moving_frac": KIN_MIN_MOVING_FRAC, "max_peak_v": KIN_MAX_PEAK_V,
+                          "min_path_m": KIN_MIN_PATH_M, "fwd_share": KIN_FWD_SHARE,
+                          "back_share": KIN_BACK_SHARE, "lat_share": KIN_LAT_SHARE,
+                          "walk_turn_yaw_deg": KIN_TURN_YAW_DEG},
         },
         "counts": {c: {"clips": n, "seconds": round(s, 1)} for c, (n, s) in sorted(sel.items())},
+        "sources": dict(Counter(v["src"] for v in data.values() if v["selected"])),
         "clips": {c: by_class[c] for c in sorted(by_class)},
+        "kinematic_clips": sorted(n for n, v in data.items()
+                                  if v["selected"] and v["src"] == "kinematic"),
     }
     json.dump(doc, open(path, "w"), indent=1)
     return path
 
 
 # ---- QA against the root trajectory -----------------------------------------
-
-def _yaw_of(q_xyzw):
-    """Pelvis heading (rad) from the free-joint quaternion: the body x-axis
-    projected on the ground plane."""
-    from scipy.spatial.transform import Rotation as Rot
-    x = Rot.from_quat(q_xyzw).as_matrix()[:, :, 0]
-    return np.arctan2(x[:, 1], x[:, 0])
-
-
-def trajectory_stats(pkl):
-    d = pickle.load(open(pkl, "rb"))
-    p = np.asarray(d["root_pos"], float)[:, :2]
-    q = np.asarray(d["root_rot"], float)
-    fps = float(d["fps"])
-    if len(p) < 3:
-        return None
-    yaw = _yaw_of(q)
-    v = np.gradient(p, axis=0) * fps                       # m/s, world xy
-    fwd = np.stack([np.cos(yaw), np.sin(yaw)], 1)
-    lat = np.stack([-np.sin(yaw), np.cos(yaw)], 1)
-    v_f = (v * fwd).sum(1)
-    v_l = (v * lat).sum(1)
-    moving = np.linalg.norm(v, axis=1) > 0.15             # ignore standing frames
-    if moving.sum() < 3:
-        share_f = share_b = share_l = 0.0
-    else:
-        tot = np.abs(v_f[moving]).sum() + np.abs(v_l[moving]).sum()
-        share_f = float(np.clip(v_f[moving], 0, None).sum() / tot)
-        share_b = float(np.clip(-v_f[moving], 0, None).sum() / tot)
-        share_l = float(np.abs(v_l[moving]).sum() / tot)
-    net_yaw = float(np.degrees(np.abs(np.unwrap(yaw)[-1] - np.unwrap(yaw)[0])))
-    return {"disp_m": float(np.linalg.norm(p[-1] - p[0])),
-            "path_m": float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum()),
-            "fwd": share_f, "back": share_b, "lat": share_l,
-            "net_yaw_deg": net_yaw, "moving_frac": float(moving.mean()),
-            "peak_v": float(np.linalg.norm(v, axis=1).max())}
-
+# (the trajectory numbers come from clip_pose.json; pose_gates.py computes
+# them in the same FK pass as the pose features)
 
 # What each class SHOULD look like in the trajectory; a clip failing its
 # check is printed as an outlier for eyeballing in the explorer.
@@ -254,19 +282,12 @@ QA_CHECKS = {
 
 
 def qa(retargeted, data):
-    pkls = {}
-    for p in glob.glob(os.path.join(retargeted, "**", "*.pkl"), recursive=True):
-        if "_rejected" in p:
-            continue
-        rel = os.path.relpath(p, retargeted)[:-4]
-        ds, sub, clip = rel.split("/", 2)
-        pkls[f"{ds}__{sub}__{clip[:-6] if clip.endswith('_poses') else clip}"] = p
+    poses = _pose(retargeted)
     rows = defaultdict(list)
     for name, v in data.items():
-        if v["loco"] in QA_CHECKS and name in pkls and not v["tags"]:
-            s = trajectory_stats(pkls[name])
-            if s:
-                rows[v["loco"]].append((name, s))
+        s = poses.get(name)
+        if v["loco"] in QA_CHECKS and v["src"] == "name" and not v["tags"] and s and "path_m" in s:
+            rows[v["loco"]].append((name, s))
     print("\nQA: name labels vs retargeted root trajectory (median [p10, p90])")
     keys = ("disp_m", "path_m", "fwd", "back", "lat", "net_yaw_deg", "peak_v")
     print(f"{'class':10} {'n':>4} " + " ".join(f"{k:>20}" for k in keys))
@@ -328,6 +349,70 @@ def scan_amass(amass):
     return out
 
 
+# SMPL root forward axis = the body frame's z-axis. Measured 2026-10-22 on
+# KIT walking_slow (fwd share 0.77) and walking-backward (back share 0.82)
+# clips; every other axis choice scores below 0.3 on at least one of them.
+SMPL_FORWARD_AXIS = 2
+RAW_MAX_Z_RANGE_M = 0.25    # root height swing beyond this = jump / crouch
+
+
+def _raw_trajectory(path):
+    """Heading-frame root-trajectory features from a raw AMASS npz (no body
+    model); same definitions as pose_gates.pose_features, at 30 fps."""
+    from scipy.spatial.transform import Rotation as Rot
+    d = np.load(path)
+    t, ro, fps = d["trans"], d["poses"][:, :3], float(d["mocap_framerate"])
+    if len(t) < 10:
+        return None
+    step = max(1, int(round(fps / 30)))
+    t, ro, fps = t[::step], ro[::step], fps / step
+    fx = Rot.from_rotvec(ro).as_matrix()[:, :, SMPL_FORWARD_AXIS]
+    fx[:, 2] = 0
+    fx /= np.linalg.norm(fx, axis=1, keepdims=True) + 1e-9
+    v = np.gradient(t[:, :2], axis=0) * fps
+    fw, lt = fx[:, :2], np.stack([-fx[:, 1], fx[:, 0]], 1)
+    v_f, v_l = (v * fw).sum(1), (v * lt).sum(1)
+    speed = np.linalg.norm(v, axis=1)
+    moving = speed > 0.15
+    if moving.sum() < 3:
+        fwd = back = lat = 0.0
+    else:
+        tot = np.abs(v_f[moving]).sum() + np.abs(v_l[moving]).sum()
+        fwd = float(np.clip(v_f[moving], 0, None).sum() / tot)
+        back = float(np.clip(-v_f[moving], 0, None).sum() / tot)
+        lat = float(np.abs(v_l[moving]).sum() / tot)
+    yaw = np.unwrap(np.arctan2(fx[:, 1], fx[:, 0]))
+    return {"fwd": fwd, "back": back, "lat": lat, "moving_frac": float(moving.mean()),
+            "peak_v": float(np.percentile(speed, 99)),
+            "path_m": float(np.linalg.norm(np.diff(t[:, :2], axis=0), axis=1).sum()),
+            "disp_m": float(np.linalg.norm(t[-1, :2] - t[0, :2])),
+            "net_yaw_deg": float(np.degrees(abs(yaw[-1] - yaw[0]))),
+            "z_range_m": float(np.ptp(t[:, 2])), "seconds": len(t) / fps}
+
+
+def scan_amass_kinematic(amass):
+    """[(rel_path, class, seconds)] of walk-like code-named clips not yet in
+    clips.txt, from the SMPL root trajectory alone. Expect the pose gates to
+    drop a good share once they are retargeted (arms, high knees)."""
+    have, rej = _curated_sets()
+    out = []
+    for ds in sorted(NONDESCRIPTIVE_DATASETS):
+        for p in sorted(glob.glob(os.path.join(amass, ds, "*", "*_poses.npz"))):
+            rel = os.path.relpath(p, amass)
+            if rel in have or rel in rej:
+                continue
+            try:
+                f = _raw_trajectory(p)
+            except Exception:
+                continue
+            if f is None or f["z_range_m"] > RAW_MAX_Z_RANGE_M:
+                continue
+            cls = kinematic_class(f)
+            if cls and cls != "turn":     # a turn on the spot is too easy to fake standing
+                out.append((rel, cls, f["seconds"]))
+    return out
+
+
 def write_candidates(cands, path):
     census = defaultdict(lambda: [0, 0.0])
     for _, cls, sec in cands:
@@ -358,12 +443,14 @@ def main():
     ap.add_argument("--qa", action="store_true",
                     help="cross-check labels against the pkl root trajectories; write nothing")
     ap.add_argument("--amass", help="scan an AMASS tree for never-retargeted locomotion instead")
+    ap.add_argument("--kinematic", action="store_true",
+                    help="with --amass: scan the code-named collections by root trajectory")
     ap.add_argument("--out", default=os.path.join(CURATION, "locomotion_candidates.txt"),
                     help="candidate list path for --amass")
     a = ap.parse_args()
 
     if a.amass:
-        cands = scan_amass(a.amass)
+        cands = scan_amass_kinematic(a.amass) if a.kinematic else scan_amass(a.amass)
         census = write_candidates(cands, a.out)
         for cls, (n, s) in sorted(census.items()):
             print(f"  {cls:10} {n:5d} clips  {s / 3600:5.2f} h")

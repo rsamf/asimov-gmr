@@ -107,12 +107,12 @@ or an edited curation list.
 
 | | |
 |---|---|
-| source clips | 4,179 |
-| retargeted | 4,039 clean · 136 glitch · 4 error |
-| **training set** | **4,003 clips · 10.20 h · 30 fps** |
-| difficulty | 900 easy · 2,361 medium · 742 hard |
-| split | 3,823 train · 180 test (60/60/60) |
-| locomotion subset | 1,041 clips · 1.95 h |
+| source clips | 4,518 |
+| retargeted | 4,364 clean · 150 glitch · 4 error |
+| **training set** | **4,325 clips · 11.39 h · 30 fps** |
+| difficulty | 1,052 easy · 2,519 medium · 754 hard |
+| split | 4,145 train · 180 test (60/60/60) |
+| locomotion subset | 1,449 clips · 3.24 h (394 kinematic picks) |
 
 These are the numbers `--verify` checks; they move whenever the corpus does.
 

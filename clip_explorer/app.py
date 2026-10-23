@@ -144,6 +144,12 @@ V2_COLS = [
      "walk_back, strafe, turn (in place), walk_turn (walking turns, circles), "
      "idle, run, other (descriptive name, not locomotion), unknown (CMU/BMLmovi-"
      "style code names). Tags and the selection reason are in the detail pane."),
+    ("loco_src", "loco src", "text",
+     "Where the loco class came from: name = the title matched a rule in "
+     "locomotion/rules.py; kinematic = a code-named collection (CMU, BMLmovi, "
+     "MPI_HDM05) classified from the retargeted root trajectory — walking-"
+     "speed travel with one dominant direction — and held to the stricter "
+     "pose limits (pose_gates.STRICT_LIMITS). Blank = unclassified."),
     ("loco_set", "loco set", "text",
      "yes = in the motion-matching locomotion subset: a walking-speed class, "
      "no blocking tag (props, perturbation, terrain, stylized, airborne, combat, "
@@ -394,6 +400,7 @@ def _build_manifest_ds(d):
         lc = loco.get(name)
         if lc is not None:
             row["loco"] = lc.get("loco")
+            row["loco_src"] = lc.get("src") if lc.get("loco") != "unknown" else ""
             row["loco_set"] = "yes" if lc.get("selected") else ""
             row["loco_tags"] = ",".join(lc.get("tags") or []) or None
             row["loco_why"] = lc.get("why") or None

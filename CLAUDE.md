@@ -60,7 +60,7 @@ retarget → metrics → difficulty → compile → fallen → merge → recompi
 | `clip_explorer/compute_metrics.py` | float% + pelvis-relative residuals |
 | `clip_explorer/compute_difficulty.py` | easy/medium/hard (`--calibrate` to re-freeze) |
 | `locomotion/pose_gates.py` | FK pose features + gates per clip (`clip_pose.json`; T-pose, hands up, squat...); thresholds in `GATES` with provenance |
-| `locomotion/classify_locomotion.py` | name-based gait class + motion-matching subset (`--freeze`, `--amass` candidate scan, `--qa`); rules in `locomotion/rules.py` |
+| `locomotion/classify_locomotion.py` | gait class per clip (name rules in `locomotion/rules.py`; root-trajectory kinematics for CMU/BMLmovi/MPI_HDM05) + motion-matching subset (`--freeze`, `--amass [--kinematic]` candidate scan, `--qa`) |
 | `clip_explorer/render_videos.py` | per-clip review MP4s |
 | `clip_explorer/app.py` | the review UI (localhost:5001) |
 

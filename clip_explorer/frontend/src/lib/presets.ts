@@ -42,6 +42,13 @@ export const PRESETS: Preset[] = [
     sorting: [{ id: "loco", desc: false }],
   },
   {
+    id: "kinematic-picks",
+    label: "Kinematic picks",
+    description: "Code-named clips (CMU, BMLmovi, MPI_HDM05) the root trajectory classified as walking — in the subset or held back by the strict pose limits",
+    filters: [{ id: "loco_src", value: { kind: "facet", values: ["kinematic"] } }],
+    sorting: [{ id: "loco_set", desc: true }, { id: "loco", desc: false }],
+  },
+  {
     id: "pose-gated",
     label: "Pose-gated locomotion",
     description: "Walking-class clips the pose gates removed from the subset, grouped by gate",
